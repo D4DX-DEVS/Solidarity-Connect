@@ -17,6 +17,8 @@ interface FieldEditorDialogProps {
   earlierFields: ReportField[];
   onSave: (field: ReportField) => void;
   onClose: () => void;
+  /** Area form: a yes/no question can be the one the Mark answers. */
+  allowMark?: boolean;
 }
 
 const TYPE_ORDER = Object.keys(FIELD_TYPE_LABELS) as FieldType[];
@@ -46,7 +48,7 @@ function problems(field: ReportField): string | null {
 }
 
 /** Edit one question: label, type, help, required, options, limits, add-up and show/hide rule. */
-export function FieldEditorDialog({ field, earlierFields, onSave, onClose }: FieldEditorDialogProps) {
+export function FieldEditorDialog({ field, earlierFields, onSave, onClose, allowMark = false }: FieldEditorDialogProps) {
   const [draft, setDraft] = useState<ReportField | null>(field);
   const [optionsText, setOptionsText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -124,6 +126,16 @@ export function FieldEditorDialog({ field, earlierFields, onSave, onClose }: Fie
           {draft.type !== "heading" ? (
             <>
               <ToggleRow id="fe-required" label="Required" checked={Boolean(draft.required)} onChange={(v) => set({ required: v })} />
+
+              {allowMark && draft.type === "yesno" ? (
+                <ToggleRow
+                  id="fe-mark"
+                  label="Mark question"
+                  hint="The one-click Mark (Murabi or Area Admin) answers this with Yes. Only one question can be it."
+                  checked={Boolean(draft.murabiMark)}
+                  onChange={(v) => set({ murabiMark: v || undefined })}
+                />
+              ) : null}
 
               {CHOICE_TYPES.includes(draft.type) ? (
                 <div className="space-y-1.5">

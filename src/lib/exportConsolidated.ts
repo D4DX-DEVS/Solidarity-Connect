@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx";
 import { columnLabel, periodLabel, yearSpanLabel } from "@/lib/reportForm";
 import { consolidatedSections, nestItems } from "@/lib/consolidatedSummary";
+import { markerKindLabel } from "@/lib/adminKinds";
 import type { Consolidated, DistrictRow, NumberColumn, ReportSummary } from "@/services/monthlyReportService";
 
 type Row = (string | number)[];
@@ -26,6 +27,10 @@ export function exportConsolidated(data: Consolidated, { includeState = true }: 
   const wb = XLSX.utils.book_new();
   const { columns } = data;
 
+  // A Murabi's areas are never added together, and they have no district report.
+  const perArea = data.viewer.view === "areas";
+  const noDistrict = data.viewer.view === "area" || perArea;
+  const markedBy = (r: ReportSummary) => (r.mark?.value ? [r.mark.byName, markerKindLabel(r.mark.byKind)].filter(Boolean).join(" · ") : "");
   // A month says Submitted / Not submitted; a year says how many of its months came in.
   const status = (r: ReportSummary) =>
     yearly ? `${r.monthsSubmitted ?? 0} of ${data.months} months` : r.submitted ? "Submitted" : "Not submitted";
@@ -37,11 +42,11 @@ export function exportConsolidated(data: Consolidated, { includeState = true }: 
   const summary: Row[] = [[yearly ? "Yearly report" : "Monthly report", yearly ? yearSpanLabel(year, data.months) : periodLabel(year, month ?? 1)], []];
   if (yearly && data.counts.months) {
     const { district, area, state } = data.counts.months;
-    if (data.viewer.view !== "area") summary.push(["District reports", `${district.submitted} of ${district.total}`]);
+    if (!noDistrict) summary.push(["District reports", `${district.submitted} of ${district.total}`]);
     summary.push(["Area reports", `${area.submitted} of ${area.total}`]);
     if (state && includeState) summary.push(["State reports", `${state.submitted} of ${state.total}`]);
   } else {
-    if (data.viewer.view !== "area") summary.push(["Districts submitted", `${data.counts.districts.submitted} of ${data.counts.districts.total}`]);
+    if (!noDistrict) summary.push(["Districts submitted", `${data.counts.districts.submitted} of ${data.counts.districts.total}`]);
     summary.push(["Areas submitted", `${data.counts.areas.submitted} of ${data.counts.areas.total}`]);
     if (data.state && includeState) summary.push(["State report", status(data.state)]);
   }
@@ -55,7 +60,7 @@ export function exportConsolidated(data: Consolidated, { includeState = true }: 
   }
   XLSX.utils.book_append_sheet(wb, sheet(summary), "Summary");
 
-  if (data.viewer.view !== "area") {
+  if (!noDistrict) {
     const header: Row = [
       "District", yearly ? "District months" : "District report", yearly ? "Area reports" : "Areas submitted",
       ...columns.district.map(columnLabel), ...columns.area.map(c => `Areas: ${columnLabel(c)}`),
@@ -68,9 +73,9 @@ export function exportConsolidated(data: Consolidated, { includeState = true }: 
     XLSX.utils.book_append_sheet(wb, sheet([header, ...rows]), "Districts");
   }
 
-  const areaHeader: Row = ["District", "Area", yearly ? "Months" : "Status", ...columns.area.map(columnLabel)];
+  const areaHeader: Row = ["District", "Area", yearly ? "Months" : "Status", ...(yearly ? [] : ["Marked by"]), ...columns.area.map(columnLabel)];
   const areaRows: Row[] = data.districts.flatMap(d => d.areas.map(a => [
-    d.name, a.name, status(a.report), ...values(columns.area, a.report.numbers, a.report.submitted),
+    d.name, a.name, status(a.report), ...(yearly ? [] : [markedBy(a.report)]), ...values(columns.area, a.report.numbers, a.report.submitted),
   ]));
   XLSX.utils.book_append_sheet(wb, sheet([areaHeader, ...areaRows]), "Areas");
 
@@ -79,7 +84,7 @@ export function exportConsolidated(data: Consolidated, { includeState = true }: 
     yearly ? [level, district, area, status(r)] : [level, district, area];
   if (data.state && missing(data.state)) gaps.push(gap("State", "", "", data.state));
   for (const d of data.districts) {
-    if (data.viewer.view !== "area" && missing(d.report)) gaps.push(gap("District", d.name, "", d.report));
+    if (!noDistrict && missing(d.report)) gaps.push(gap("District", d.name, "", d.report));
     for (const a of d.areas) if (missing(a.report)) gaps.push(gap("Area", d.name, a.name, a.report));
   }
   XLSX.utils.book_append_sheet(wb, sheet(gaps), yearly ? "Months missing" : "Not submitted");

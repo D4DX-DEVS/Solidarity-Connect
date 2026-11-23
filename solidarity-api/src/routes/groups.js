@@ -2,7 +2,8 @@ import express from 'express';
 import Group from '../models/Group.js';
 import District from '../models/District.js';
 import Member from '../models/Member.js';
-import { authenticate, requireRole, requireGroupAccess, isAreaLevelAdmin, areaGroupIdsFor } from '../middleware/auth.js';
+import User from '../models/User.js';
+import { authenticate, requireRole, requireGroupAccess, isAreaLevelAdmin, areaGroupIdsFor, areasOf } from '../middleware/auth.js';
 import { 
   createGroupValidation,
   paginationValidation,
@@ -11,6 +12,8 @@ import {
 } from '../middleware/validation.js';
 import { body } from 'express-validator';
 import { currentMemberMatch } from '../utils/ageOver.js';
+import { areasWithMurabis, murabiCoverage } from '../services/murabiAreas.js';
+import { otherMurabisOf } from '../services/murabiAccounts.js';
 
 const router = express.Router();
 
@@ -47,12 +50,9 @@ router.get('/', authenticate, paginationValidation, async (req, res) => {
     } else if (req.user.role === 'group_admin') {
       // Area admins only see their own group(s)
       if (isAreaLevelAdmin(req.user) && req.user.district) {
-        const areaName = req.user.roleTag.roleDescription;
-        if (areaName) {
-          // Anchored — "ALAPPUZHA" must not match "AMBALAPPUZHA".
-          const areaRegex = new RegExp(`^${areaName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-          const areaGroups = await Group.find({ district: req.user.district._id, name: areaRegex }).select('_id').lean();
-          const groupIds = areaGroups.map(g => g._id);
+        if (areasOf(req.user).length > 0) {
+          // Every group of the admin's area(s) — a Murabi: each area of their list.
+          const groupIds = await areaGroupIdsFor(req.user);
           filter._id = groupIds.length > 0 ? { $in: groupIds } : (req.user.group?._id || null);
         } else {
           filter._id = req.user.group?._id || null;
@@ -87,11 +87,36 @@ router.get('/', authenticate, paginationValidation, async (req, res) => {
       ]
     };
 
+    // Areas panel (state / district admins): each area's Murabi Admin, and murabi=none
+    // to list only the areas no active Murabi holds.
+    const murabiView = ['state_admin', 'district_admin'].includes(req.user.role)
+      && (req.query.withMurabi === 'true' || req.query.murabi === 'none');
+    let murabis = [];
+    if (murabiView) {
+      murabis = await User.find({
+        role: 'group_admin', adminKind: 'murabi', isActive: true,
+        ...(filter.district ? { district: filter.district } : {}),
+      }).select('name role adminKind district roleTag murabiAreas').lean();
+      if (req.query.murabi === 'none') {
+        const candidates = await Group.find(filter).select('name district').lean();
+        const coverage = murabiCoverage(candidates, murabis);
+        filter._id = { $nin: candidates.filter((g) => coverage.isCovered(g)).map((g) => g._id) };
+      }
+    }
+
     const result = await Group.paginate(filter, options);
+    const data = murabiView
+      ? result.docs.map((doc) => {
+        const row = doc.toJSON();
+        const holder = areasWithMurabis([{ ...row, district: row.district?._id || row.district }], murabis
+          .filter((m) => String(m.district) === String(row.district?._id || row.district)))[0]?.murabi;
+        return { ...row, murabi: holder ? { _id: holder._id, name: holder.name } : null };
+      })
+      : result.docs;
 
     res.status(200).json({
       success: true,
-      data: result.docs,
+      data,
       pagination: {
         currentPage: result.page,
         totalPages: result.totalPages,
@@ -114,6 +139,32 @@ router.get('/', authenticate, paginationValidation, async (req, res) => {
 // @route   GET /api/groups/:id
 // @desc    Get single group by ID
 // @access  Private
+// @route   GET /api/groups/areas?district=<id>[&murabi=none]
+// @desc    A district's areas (one row per area name) with the Murabi Admin holding each —
+//          the Murabi area picker and the Areas panel. murabi=none: only areas without one.
+// @access  Private (State Admin: any district; District Admin: own district)
+router.get('/areas', authenticate, requireRole(['state_admin', 'district_admin']), async (req, res) => {
+  try {
+    const district = req.user.role === 'district_admin'
+      ? String(req.user.district?._id || req.user.district || '')
+      : String(req.query.district || '');
+    if (!/^[a-f\d]{24}$/i.test(district)) {
+      return res.status(400).json({ success: false, message: 'Choose a district' });
+    }
+    const [groups, murabis] = await Promise.all([
+      Group.find({ district, isActive: { $ne: false } }).select('name code district').lean(),
+      otherMurabisOf(district),
+    ]);
+    let rows = areasWithMurabis(groups, murabis);
+    if (req.query.murabi === 'none') rows = rows.filter((r) => !r.murabi);
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+    res.json({ success: true, data: rows });
+  } catch (error) {
+    console.error('Get district areas error:', error);
+    res.status(500).json({ success: false, message: 'Failed to load areas' });
+  }
+});
+
 router.get('/:id', authenticate, requireGroupAccess, objectIdValidation('id'), handleValidationErrors, async (req, res) => {
   try {
     const group = await Group.findById(req.params.id)
@@ -298,8 +349,22 @@ router.put('/:id',
       }
 
       // Update group
+      const oldName = group.name;
       Object.assign(group, updateData);
       await group.save();
+      // Murabi areas are matched by name: a renamed area carries its Murabis' entries with it.
+      if (updateData.name && updateData.name !== oldName) {
+        // Whole-array $set per holder (few): the Worker's D1 shim does not cast arrayFilters.
+        const holders = await User.find({ 'murabiAreas.group': group._id }).select('murabiAreas').lean();
+        await Promise.all(holders.map((holder) => User.updateOne({ _id: holder._id }, {
+          $set: {
+            murabiAreas: holder.murabiAreas.map((area) => ({
+              group: area.group,
+              name: String(area.group) === String(group._id) ? group.name : area.name,
+            })),
+          },
+        })));
+      }
 
       // Populate the updated group
       await group.populate([

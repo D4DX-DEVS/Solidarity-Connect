@@ -7,7 +7,8 @@ import ReportForm from '../models/ReportForm.js';
 import { ensureForms, reportScopeFor } from './monthlyReports/store.js';
 import { dueReportMonth, reportProgress } from './dashboardReports.js';
 import { deadlineFor } from './monthlyReports/period.js';
-import { isAreaLevelAdmin, areaGroupIdsFor } from '../middleware/auth.js';
+import { isAreaLevelAdmin, areaGroupIdsFor, areasOf } from '../middleware/auth.js';
+import { murabiCoverage } from './murabiAreas.js';
 import { ARCHIVE_RESTRICTED, ageOverMatch, currentMemberMatch } from '../utils/ageOver.js';
 
 /**
@@ -103,10 +104,12 @@ export async function resolveScope(user, { districtId } = {}) {
   const groupIds = areaIds.length > 0 ? areaIds : [user.group._id];
   return {
     level: 'area',
-    name: user.roleTag?.roleDescription || user.group.name,
+    // A Murabi on "All my areas" sees every area of their list.
+    name: areasOf(user).map((a) => a.name).join(' · ') || user.group.name,
     parentName: user.district?.name || null,
     memberFilter: { group: { $in: groupIds } },
-    adminFilter: { group: { $in: groupIds }, role: 'group_admin' },
+    // A Murabi's `group` is only their first area; murabiAreas covers the rest.
+    adminFilter: { role: 'group_admin', $or: [{ group: { $in: groupIds } }, { 'murabiAreas.group': { $in: groupIds } }] },
     groupFilter: { _id: { $in: groupIds } },
     childKey: groupIds.length > 1 ? 'group' : null,
   };
@@ -180,14 +183,20 @@ async function monthlyReportStatus(user, scope, now) {
     own = { scopeKey: mine.scopeKey, label: mine.label, canFill: mine.canFill };
   }
 
-  const [ownReport, reports] = await Promise.all([
+  // Area admins and Murabis mark each of their areas once a month.
+  const markAreas = mine?.canMark ? mine.areas || [] : [];
+  const [ownReport, reports, markReports] = await Promise.all([
     own ? MonthlyReport.findOne({ scopeKey: own.scopeKey, ...period }).select('submittedAt').lean() : null,
     // An area dashboard only has its own report; others count the reports below them.
     scope.level === 'area'
       ? []
       : MonthlyReport.find({ ...scope.reportFilter, ...period, level: { $in: ['district', 'area'] }, submittedAt: { $ne: null } })
         .select('level district area').lean(),
+    markAreas.length
+      ? MonthlyReport.find({ scopeKey: { $in: markAreas.map((a) => `area:${a.id}`) }, ...period }).select('area mark').lean()
+      : [],
   ]);
+  const markedIds = new Set(markReports.filter((r) => r.mark?.value).map((r) => String(r.area)));
 
   return {
     period,
@@ -199,6 +208,8 @@ async function monthlyReportStatus(user, scope, now) {
       canFill: own.canFill,
       submitted: Boolean(ownReport?.submittedAt),
       submittedAt: ownReport?.submittedAt || null,
+      isMurabi: user.adminKind === 'murabi',
+      marks: markAreas.map((a) => ({ id: a.id, name: a.name, marked: markedIds.has(a.id) })),
     },
     reports,
   };
@@ -256,7 +267,9 @@ export async function buildDashboardOverview(user, { districtId, now = new Date(
   // the archived count itself is only on the state admin's own state-wide view.
   const memberMatch = { ...scope.memberFilter, ...currentMemberMatch(now) };
   const showArchived = user.role === 'state_admin' && scope.level === 'state';
-  const [facets, scopeGroups, districts, admins, report, membersAdded, areasAdded, adminsAdded, archived] = await Promise.all([
+  // State / district views: which areas have no active Murabi Admin.
+  const murabiDistrict = scope.level === 'district' ? scope.districtId : null;
+  const [facets, scopeGroups, districts, admins, report, membersAdded, areasAdded, adminsAdded, archived, murabis] = await Promise.all([
     memberFacets(scope, memberMatch),
     // Deactivated units drop out, as in the district/group listings.
     Group.find({ ...scope.groupFilter, isActive: { $ne: false } }).select('name district').lean(),
@@ -268,6 +281,10 @@ export async function buildDashboardOverview(user, { districtId, now = new Date(
     Group.countDocuments({ ...scope.groupFilter, isActive: { $ne: false }, createdAt: { $gte: since } }),
     User.countDocuments({ ...scope.adminFilter, isActive: true, createdAt: { $gte: since } }),
     showArchived ? Member.countDocuments({ ...scope.memberFilter, ...ageOverMatch(now) }) : Promise.resolve(null),
+    scope.level === 'area'
+      ? Promise.resolve([])
+      : User.find({ role: 'group_admin', adminKind: 'murabi', isActive: true, ...(murabiDistrict ? { district: murabiDistrict } : {}) })
+        .select('role adminKind district roleTag murabiAreas').lean(),
   ]);
 
   // State view: a deactivated district's areas drop out with it, as on Reports → Consolidated.
@@ -278,6 +295,7 @@ export async function buildDashboardOverview(user, { districtId, now = new Date(
 
   const totals = facets.totals[0] || { total: 0, active: 0, abroad: 0, complete: 0 };
   const coverage = areaCoverage(groups, admins);
+  const murabiCov = murabiCoverage(groups, murabis);
   const memberRows = new Map(facets.children.map((c) => [String(c._id), c]));
   const adminRows = adminsByChild(scope.childKey, admins);
   const progress = reportProgress({ districts: scope.level === 'state' ? districts : null, groups, reports: report.reports });
@@ -301,6 +319,9 @@ export async function buildDashboardOverview(user, { districtId, now = new Date(
         completeProfiles: m.complete,
         areas: areaStats.areas,
         areasWithoutAdmin: areaStats.withoutAdmin,
+        areasWithoutMurabi: scope.childKey === 'district'
+          ? murabiCov.byDistrict.get(id)?.withoutMurabi ?? 0
+          : murabiCov.isCovered(c) ? 0 : 1,
         admins: a.admins,
         // District rows: its report and its areas'; area rows: the area's. An area
         // dashboard's groups share one area report, so they carry none.
@@ -327,7 +348,8 @@ export async function buildDashboardOverview(user, { districtId, now = new Date(
       includesArchived: !ARCHIVE_RESTRICTED,
     },
     admins: { district: districtAdmins, area: admins.length - districtAdmins, total: admins.length },
-    areas: { total: coverage.total, withoutAdmin: coverage.withoutAdmin },
+    // withoutMurabi: null on an area dashboard (an area admin does not assign Murabis).
+    areas: { total: coverage.total, withoutAdmin: coverage.withoutAdmin, withoutMurabi: scope.level === 'area' ? null : murabiCov.withoutMurabi },
     profiles: {
       total: totals.total,
       complete: totals.complete,

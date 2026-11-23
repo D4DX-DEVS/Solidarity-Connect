@@ -34,7 +34,13 @@ export interface DashboardReport {
   /** The month is over and its report is due (1st to the deadline); false while it is still running. */
   closing: boolean;
   /** The viewer's own report; null when they have none (e.g. an area admin without an area). */
-  own: { level: ScopeLevel; label: string; canFill: boolean; submitted: boolean; submittedAt: string | null } | null;
+  own: {
+    level: ScopeLevel; label: string; canFill: boolean; submitted: boolean; submittedAt: string | null;
+    /** A Murabi Admin's account (marks areas, never fills). */
+    isMurabi?: boolean;
+    /** Areas this admin marks each month, and whether the due month is marked. */
+    marks?: { id: string; name: string; marked: boolean }[];
+  } | null;
   /** State view only. */
   districts: SubmittedCount | null;
   /** State and district views. */
@@ -50,7 +56,8 @@ export interface DashboardOverview {
    */
   members: { total: number; active: number; abroad: number; other: number; archived?: number | null; includesArchived?: boolean };
   admins: { district: number; area: number; total: number };
-  areas: { total: number; withoutAdmin: number };
+  /** withoutMurabi: areas no active Murabi Admin holds; null on an area dashboard. */
+  areas: { total: number; withoutAdmin: number; withoutMurabi?: number | null };
   profiles: { total: number; complete: number; fields: { field: string; label: string; filled: number }[] };
   children: { level: "district" | "area" | null; rows: HierarchyRow[] };
   /** Missing on an API older than the Monthly Reports dashboards. */

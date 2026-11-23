@@ -45,7 +45,7 @@ describe('leaderRecordOf', () => {
     expect([ga('c', 'coordinator'), ga('m', 'murabi'), ga('a', 'area')].sort(compareRecords).map((r) => r._id)).toEqual(['a', 'm', 'c']);
   });
   test('labels', () => {
-    expect(recordLabel(murabi())).toBe('Area Admin');
+    expect(recordLabel(murabi())).toBe('Murabi Admin');
     expect(recordLabel(district())).toBe('District Admin');
     expect(recordLabel(member())).toBe('member record');
   });
@@ -209,7 +209,7 @@ describe('planPersonSync', () => {
     const elsewhere = (r) => r._id !== 'u2'; // the Murabi account sits in another area
     const plan = planPersonSync({ role: 'state_admin' }, doc(src), [doc(src), doc(murabi()), doc(member())], elsewhere);
     expect(plan.error.status).toBe(403);
-    expect(plan.error.message).toMatch(/Area Admin account is outside your district or area/);
+    expect(plan.error.message).toMatch(/Murabi Admin account is outside your district or area/);
   });
 
   test('scope is only checked on records that would change', () => {

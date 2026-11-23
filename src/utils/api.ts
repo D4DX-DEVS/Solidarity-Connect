@@ -1,4 +1,5 @@
 // Centralized API utility for consistent API calls across the application
+import { areaScopeHeaders } from '@/lib/areaScope';
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://solidarity-app-api-erv6h.ondigitalocean.app/api';
 
 // Debug logging
@@ -27,8 +28,10 @@ const toQuery = (params?: QueryParams): string =>
 export const apiCall = async (endpoint: string, options: RequestInit = {}): Promise<ApiJson> => {
   const url = `${API_BASE_URL}${endpoint}`;
   
-  const defaultHeaders = {
+  const defaultHeaders: Record<string, string> = {
     'Content-Type': 'application/json',
+    // Murabi area switcher — the server narrows the request to that area.
+    ...areaScopeHeaders(),
   };
 
   // Add auth token if available
@@ -86,7 +89,7 @@ export const multipartApiCall = async (endpoint: string, formData: FormData) => 
   const url = `${API_BASE_URL}${endpoint}`;
   const token = localStorage.getItem('token');
 
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...areaScopeHeaders() };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const response = await fetch(url, { method: 'POST', headers, body: formData });
@@ -98,7 +101,7 @@ export const multipartApiCall = async (endpoint: string, formData: FormData) => 
 // Binary GET (e.g. an image) with the session token; null when the server answers 404
 export const blobApiCall = async (endpoint: string): Promise<Blob | null> => {
   const token = localStorage.getItem('token');
-  const headers: Record<string, string> = {};
+  const headers: Record<string, string> = { ...areaScopeHeaders() };
   if (token) headers['Authorization'] = `Bearer ${token}`;
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, { headers });
@@ -301,6 +304,9 @@ export const districtsAPI = {
 export const groupsAPI = {
   getGroups: (params?: QueryParams) =>
     apiCall(`/groups${toQuery(params)}`),
+  // A district's areas (one row per area name) with the Murabi Admin holding each.
+  getDistrictAreas: (params: { district?: string; murabi?: "none" }) =>
+    apiCall(`/groups/areas${toQuery(params)}`),
 };
 
 // Members API calls

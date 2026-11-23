@@ -9,7 +9,7 @@ import Meeting from '../models/Meeting.js';
 import Notification from '../models/Notification.js';
 import BaithulMaalPayment from '../models/BaithulMaalPayment.js';
 import TransferRequest from '../models/TransferRequest.js';
-import { authenticate, authorize, requireAreaScope, isAreaLevelAdmin, areaGroupIdsFor } from '../middleware/auth.js';
+import { authenticate, authorize, requireAreaScope, isAreaLevelAdmin, areaGroupIdsFor, areasOf } from '../middleware/auth.js';
 import { query } from 'express-validator';
 import { handleValidationErrors } from '../middleware/validation.js';
 import { buildDashboardOverview, ScopeError } from '../services/dashboardOverview.js';
@@ -29,19 +29,12 @@ router.get('/dashboard', authenticate, authorize(['view_reports']), async (req, 
 
     // Apply role-based filtering
     if (req.user.role === 'group_admin') {
-      // Area-level admins (area/murabi/coordinator) manage multiple groups in their area
+      // Area-level admins (area/murabi/coordinator) manage every group of their
+      // area(s) — a Murabi several areas, narrowed by the area switcher.
       const isArea = isAreaLevelAdmin(req.user);
-      const areaName = req.user.roleTag?.roleDescription;
 
-      if (isArea && areaName && req.user.district) {
-        // Find all groups in this district matching the area name
-        // Anchored — "ALAPPUZHA" must not match "AMBALAPPUZHA".
-        const areaRegex = new RegExp(`^${areaName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-        const areaGroups = await Group.find({
-          district: req.user.district._id,
-          name: areaRegex
-        }).select('_id').lean();
-        const groupIds = areaGroups.map(g => g._id);
+      if (isArea && areasOf(req.user).length > 0 && req.user.district) {
+        const groupIds = await areaGroupIdsFor(req.user);
 
         if (groupIds.length > 0) {
           memberFilter.group = { $in: groupIds };

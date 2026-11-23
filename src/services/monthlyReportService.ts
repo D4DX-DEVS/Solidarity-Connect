@@ -7,10 +7,14 @@ export interface Person {
   role?: string;
 }
 
+/** Kind of admin at save time; missing on reports saved before it was recorded. */
+export type SaverKind = "state" | "district" | "area" | "murabi" | "coordinator";
+
 export interface HistoryEntry {
   by: Person | null;
+  byKind?: SaverKind | null;
   at: string;
-  action: "submitted" | "edited" | "unlocked";
+  action: "submitted" | "edited" | "unlocked" | "marked" | "unmarked";
   changed: number[];
 }
 
@@ -23,13 +27,30 @@ export interface MonthlyReport {
   answers: Answers;
   submitted: boolean;
   submittedBy: Person | null;
+  submittedByKind?: SaverKind | null;
   submittedAt: string | null;
   lastEditedBy: Person | null;
+  lastEditedByKind?: SaverKind | null;
   lastEditedAt: string | null;
+  /** Area reports: the one-click mark, null until someone marked it. */
+  mark?: ReportMark | null;
   history: HistoryEntry[];
   unlockedUntil: string | null;
   unlockedBy: Person | null;
   updatedAt: string;
+}
+
+export interface ReportMark {
+  value: boolean;
+  by: Person | null;
+  byKind: "area" | "murabi" | null;
+  at: string;
+}
+
+/** One area a viewer can switch between on My Report. */
+export interface ReportArea {
+  id: string;
+  name: string;
 }
 
 export interface PublishedForm {
@@ -41,8 +62,15 @@ export interface PublishedForm {
 export interface MyReport {
   level: ReportLevel;
   scopeLabel: string;
+  /** Area reports: the area shown and the areas the viewer can switch between (a Murabi: theirs). */
+  area?: string | null;
+  areas?: ReportArea[];
   period: { year: number; month: number };
   canFill: boolean;
+  /** May make the one-click mark now (Murabi or Area Admin, month open). */
+  canMark?: boolean;
+  /** The Setup question the mark answers, if one is flagged. */
+  markQuestion?: string | null;
   canEdit: boolean;
   locked: boolean;
   future: boolean;
@@ -73,7 +101,10 @@ export interface ReportSummary {
   reportId: string | null;
   submittedAt?: string | null;
   lastEditedAt?: string | null;
+  submittedByKind?: SaverKind | null;
+  lastEditedByKind?: SaverKind | null;
   unlockedUntil?: string | null;
+  mark?: { value: boolean; byKind: "area" | "murabi" | null; byName: string | null; at: string };
   /** Add-up numbers keyed by field id. */
   numbers: Record<string, number>;
   /** Year view: how many of the year's months this scope submitted. */
@@ -129,7 +160,8 @@ export interface Consolidated {
   /** Months counted: 1 for a month, months started so far for a year. */
   months: number;
   current: { year: number; month: number };
-  viewer: { level: ReportLevel; view: "all" | "district" | "area" };
+  /** "areas": a Murabi — each of their areas on its own, no combined total. */
+  viewer: { level: ReportLevel; view: "all" | "district" | "area" | "areas" };
   canUnlock: Record<ReportLevel, boolean>;
   columns: Record<ReportLevel, NumberColumn[]>;
   /** Empty for the year view — months are unlocked one at a time. */
@@ -156,6 +188,7 @@ export interface ReportDetail {
 export type ReportApiError = Error & { status?: number; data?: { errors?: { fieldId: number; entry?: number; message: string }[] } };
 
 const period = (year: number, month: number) => `year=${year}&month=${month}`;
+const areaParam = (area?: string | null) => (area ? `&area=${encodeURIComponent(area)}` : "");
 
 export const monthlyReportService = {
   getForms: async () => (await apiCall("/monthly-reports/forms")).data as ReportFormDraft[],
@@ -166,17 +199,21 @@ export const monthlyReportService = {
   publishForm: async (level: ReportLevel) =>
     (await apiCall(`/monthly-reports/forms/${level}/publish`, { method: "POST" })).data as ReportFormDraft,
 
-  getMine: async (year: number, month: number) =>
-    (await apiCall(`/monthly-reports/mine?${period(year, month)}`)).data as MyReport,
+  getMine: async (year: number, month: number, area?: string | null) =>
+    (await apiCall(`/monthly-reports/mine?${period(year, month)}${areaParam(area)}`)).data as MyReport,
 
-  saveMine: async (year: number, month: number, answers: Answers, updatedAt?: string) =>
-    (await apiCall(`/monthly-reports/mine?${period(year, month)}`, {
+  saveMine: async (year: number, month: number, answers: Answers, updatedAt?: string, area?: string | null) =>
+    (await apiCall(`/monthly-reports/mine?${period(year, month)}${areaParam(area)}`, {
       method: "PUT",
       body: JSON.stringify({ answers, updatedAt }),
     })).data as MonthlyReport,
 
-  getStatus: async (year: number) =>
-    (await apiCall(`/monthly-reports/status?year=${year}`)).data as { month: number; submitted: boolean; submittedAt: string | null }[],
+  getStatus: async (year: number, area?: string | null) =>
+    (await apiCall(`/monthly-reports/status?year=${year}${areaParam(area)}`)).data as { month: number; submitted: boolean; submittedAt: string | null; marked?: boolean }[],
+
+  /** One-click area mark (Murabi Admin or Area Admin). */
+  mark: async (body: { area?: string | null; year: number; month: number; value: boolean }) =>
+    (await apiCall("/monthly-reports/mark", { method: "POST", body: JSON.stringify({ ...body, area: body.area || undefined }) })).data as MonthlyReport,
 
   getConsolidated: async (year: number, month: number, district?: string, span: ConsolidatedSpan = "month") =>
     (await apiCall(`/monthly-reports/consolidated?${span === "year" ? `year=${year}&period=year` : period(year, month)}${district && district !== "all" ? `&district=${district}` : ""}`)).data as Consolidated,

@@ -9,7 +9,7 @@ import { sendBucketImage } from '../services/spaces.js';
 import Group from '../models/Group.js';
 import District from '../models/District.js';
 import TransferRequest from '../models/TransferRequest.js';
-import { authenticate, requireRole, isAreaLevelAdmin, areaGroupIdsFor, leaderEditScopeFor, leaderEditError } from '../middleware/auth.js';
+import { authenticate, requireRole, isAreaLevelAdmin, areaGroupIdsFor, areasOf, coversAreaName, leaderEditScopeFor, leaderEditError } from '../middleware/auth.js';
 import {
   createMemberValidation,
   updateMemberValidation,
@@ -84,18 +84,12 @@ router.get('/', authenticate, paginationValidation, async (req, res) => {
     
     if (!skipScope) {
       if (req.user.role === 'group_admin') {
-        // Area-level admins (area/murabi/coordinator) manage multiple groups in their area
+        // Area-level admins (area/murabi/coordinator) manage every group of their
+        // area(s) — a Murabi several areas, narrowed by the area switcher.
         const isArea = isAreaLevelAdmin(req.user);
-        const areaName = req.user.roleTag?.roleDescription;
 
-        if (isArea && areaName && req.user.district) {
-          // Anchored — "ALAPPUZHA" must not match "AMBALAPPUZHA".
-          const areaRegex = new RegExp(`^${areaName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-          const areaGroups = await Group.find({
-            district: req.user.district._id,
-            name: areaRegex
-          }).select('_id').lean();
-          const groupIds = areaGroups.map(g => g._id);
+        if (isArea && areasOf(req.user).length > 0 && req.user.district) {
+          const groupIds = await areaGroupIdsFor(req.user);
 
           if (groupIds.length > 0) {
             baseFilter.group = { $in: groupIds };
@@ -430,12 +424,12 @@ router.get('/user-context', authenticate, async (req, res) => {
  */
 const memberViewError = (user, member) => {
   if (user.role === 'group_admin') {
-    const areaName = isAreaLevelAdmin(user) ? user.roleTag?.roleDescription : null;
     let allowed = user.group && member.group?._id.toString() === user.group._id.toString();
 
-    if (!allowed && areaName && user.district) {
+    // Any group of the admin's area(s), by name, in their district (a Murabi: every area of their list).
+    if (!allowed && isAreaLevelAdmin(user) && user.district) {
       allowed = member.district?._id.toString() === user.district._id.toString()
-        && (member.group?.name || '').toLowerCase() === areaName.toLowerCase();
+        && coversAreaName(user, member.group?.name);
     }
 
     if (!allowed) return 'Access denied. You can only view members from your group.';

@@ -5,6 +5,7 @@ import { ArrowLeft, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { NotificationBell } from "@/components/NotificationBell";
+import { AreaSwitcher } from "@/components/app/AreaSwitcher";
 import { useAuth } from "@/contexts/AuthContext";
 import { cn } from "@/lib/utils";
 
@@ -103,6 +104,8 @@ function PageHero({ title, subtitle, eyebrow, icon, actions, details, className,
         </div>
       </div>
     </section>
+    {/* Murabi area switcher: outside the hero so phones (no header) see it too */}
+    {!backTo ? <AreaSwitcher /> : null}
     {/* ponytail: back lives in page content, not the header — header is hidden on mobile */}
     {backTo ? <BackButton fallback={backTo} /> : null}
     {/* Details flow below the sticky header so it stays the same h-20 bar as every other page */}

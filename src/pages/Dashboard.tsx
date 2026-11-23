@@ -1,4 +1,6 @@
 import { useEffect } from "react";
+import { isMurabiAdmin } from "@/lib/adminKinds";
+import { useAreaScope } from "@/lib/areaScope";
 import { UserCheck, UserCog, Users } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import HeaderWithLogout from "@/components/HeaderWithLogout";
@@ -47,6 +49,7 @@ const Dashboard = () => {
   const districtName = overview?.scope.parentName || user?.district?.name;
   // An area spanning several groups gets the same scorecard one level down.
   const groupRows = overview?.children.rows ?? [];
+  const areaScope = useAreaScope();
 
   const actions = [...reportItems(overview), ...requestItem(summary), ...meetingItems(summary, "/meetings")];
 
@@ -54,7 +57,7 @@ const Dashboard = () => {
     <div className="app-page">
       <HeaderWithLogout
         title={`Welcome back, ${user?.name?.trim().split(" ")[0] || "Admin"}`}
-        subtitle={districtName ? `${areaName} area · ${districtName}` : `${areaName} area`}
+        subtitle={`${areaName} ${isMurabiAdmin(user) && (user?.murabiAreas?.length ?? 0) > 1 && !areaScope ? "areas" : "area"}${districtName ? ` · ${districtName}` : ""}`}
         showTitleOnMobile
       />
 

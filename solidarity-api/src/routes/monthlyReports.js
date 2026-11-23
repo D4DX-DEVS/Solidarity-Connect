@@ -12,6 +12,7 @@ import { parsePeriod, parseYear, monthsElapsed, editState, currentPeriod } from 
 import { consolidate, consolidateYear } from '../services/monthlyReports/consolidate.js';
 import {
   ensureForms, publishedForm, reportScopeFor, scopeCovers, isAllowedFileUrl,
+  reportKindOf, markFieldOf, applyMark,
 } from '../services/monthlyReports/store.js';
 
 // Monthly reports. Each month the state, every district and every area submits one
@@ -31,6 +32,7 @@ const withPeople = (query) => query
   .populate('submittedBy', PEOPLE)
   .populate('lastEditedBy', PEOPLE)
   .populate('unlockedBy', PEOPLE)
+  .populate('mark.by', PEOPLE)
   .populate('history.by', PEOPLE);
 
 function formSummary(form) {
@@ -105,9 +107,12 @@ function reportView(report) {
     answers: report.answers || {},
     submitted: Boolean(report.submittedAt),
     submittedBy: report.submittedBy || null,
+    submittedByKind: report.submittedByKind || null,
     submittedAt: report.submittedAt || null,
     lastEditedBy: report.lastEditedBy || null,
+    lastEditedByKind: report.lastEditedByKind || null,
     lastEditedAt: report.lastEditedAt || null,
+    mark: markView(report.mark),
     history: report.history || [],
     unlockedUntil: report.unlockedUntil || null,
     unlockedBy: report.unlockedBy || null,
@@ -115,9 +120,25 @@ function reportView(report) {
   };
 }
 
+/** A report's mark for the client: null until someone marked it. */
+function markView(mark) {
+  if (!mark?.at) return null;
+  return { value: Boolean(mark.value), by: mark.by || null, byKind: mark.byKind || null, at: mark.at };
+}
+
+/** The caller's report scope. `?area=` (or body.area) picks one of their areas — never another. */
 async function scopeOrFail(req, res) {
-  const scope = await reportScopeFor(req.user);
+  const area = req.query.area || req.body?.area;
+  if (area !== undefined && !isObjectId(area)) {
+    fail(res, 400, 'Invalid area');
+    return null;
+  }
+  const scope = await reportScopeFor(req.user, { area });
   if (!scope) fail(res, 403, 'Your account is not linked to a district or area');
+  else if (scope.areaDenied) {
+    fail(res, 403, 'This area is not one of yours');
+    return null;
+  }
   return scope;
 }
 
@@ -229,8 +250,12 @@ router.get('/mine', async (req, res) => {
       data: {
         level: scope.level,
         scopeLabel: scope.label,
+        area: scope.area || null,
+        areas: scope.areas || [],
         period,
         canFill: scope.canFill,
+        canMark: Boolean(scope.canMark) && !state.locked && !state.future,
+        markQuestion: scope.canMark && published ? markFieldOf(published.fields)?.label || null : null,
         canEdit: scope.canFill && !state.locked && Boolean(published),
         locked: state.locked,
         future: state.future,
@@ -273,7 +298,12 @@ router.put('/mine', async (req, res) => {
     if (!published) return fail(res, 400, 'The report form has not been published yet');
     const version = published.version;
 
-    const { answers, numbers, errors } = validateAnswers(published.fields, req.body?.answers, { isAllowedFileUrl });
+    // The Mark question follows the one-click mark once someone marked: the form never overrides it.
+    const markField = existing?.mark?.at ? markFieldOf(published.fields) : null;
+    const rawAnswers = markField
+      ? { ...(req.body?.answers || {}), [`f${markField.id}`]: existing.mark.value ? 'yes' : 'no' }
+      : req.body?.answers;
+    const { answers, numbers, errors } = validateAnswers(published.fields, rawAnswers, { isAllowedFileUrl });
     if (errors.length > 0) return fail(res, 400, errors[0].message, { errors });
 
     const now = new Date();
@@ -287,8 +317,9 @@ router.put('/mine', async (req, res) => {
       doc.markModified('answers');
       doc.numbers = numbers;
       doc.submittedBy = req.user._id;
+      doc.submittedByKind = reportKindOf(req.user);
       doc.submittedAt = now;
-      doc.history.push({ by: req.user._id, at: now, action: 'submitted', changed: changedFieldIds({}, answers) });
+      doc.history.push({ by: req.user._id, byKind: reportKindOf(req.user), at: now, action: 'submitted', changed: changedFieldIds({}, answers) });
       try {
         await doc.save();
       } catch (error) {
@@ -303,8 +334,9 @@ router.put('/mine', async (req, res) => {
         existing.markModified('answers');
         existing.numbers = numbers;
         existing.lastEditedBy = req.user._id;
+        existing.lastEditedByKind = reportKindOf(req.user);
         existing.lastEditedAt = now;
-        existing.history.push({ by: req.user._id, at: now, action: 'edited', changed });
+        existing.history.push({ by: req.user._id, byKind: reportKindOf(req.user), at: now, action: 'edited', changed });
         await existing.save();
       }
     }
@@ -325,7 +357,7 @@ router.get('/status', async (req, res) => {
     const scope = await scopeOrFail(req, res);
     if (!scope) return;
     const reports = await MonthlyReport.find({ scopeKey: scope.scopeKey, year: period.year })
-      .select('month submittedAt').lean();
+      .select('month submittedAt mark').lean();
     const byMonth = new Map(reports.map(r => [r.month, r]));
     res.json({
       success: true,
@@ -333,6 +365,7 @@ router.get('/status', async (req, res) => {
         month: i + 1,
         submitted: Boolean(byMonth.get(i + 1)?.submittedAt),
         submittedAt: byMonth.get(i + 1)?.submittedAt || null,
+        marked: Boolean(byMonth.get(i + 1)?.mark?.value),
       })),
     });
   } catch (error) {
@@ -368,7 +401,9 @@ router.get('/consolidated', async (req, res) => {
     await ensureForms();
 
     const all = scope.view === 'all';
-    const areaOnly = !all && Boolean(scope.view.area);
+    // A Murabi sees each of their areas, side by side — never their district.
+    const areaList = !all && scope.view.areas ? scope.view.areas : null;
+    const areaOnly = !all && (Boolean(scope.view.area) || Boolean(areaList));
     let districtQuery = { isActive: { $ne: false } };
     if (all && req.query.district !== undefined && req.query.district !== 'all') {
       if (!isObjectId(req.query.district)) return fail(res, 400, 'Invalid district');
@@ -382,7 +417,7 @@ router.get('/consolidated', async (req, res) => {
     const areas = await Group.find({
       district: { $in: districtIds },
       isActive: { $ne: false },
-      ...(areaOnly ? { _id: scope.view.area } : {}),
+      ...(areaList ? { _id: { $in: areaList } } : areaOnly ? { _id: scope.view.area } : {}),
     }).select('name district').lean();
     const areaIds = areas.map(a => a._id);
 
@@ -390,7 +425,8 @@ router.get('/consolidated', async (req, res) => {
     if (!areaOnly) scopes.push({ level: 'district', district: { $in: districtIds } });
     if (all) scopes.push({ level: 'state' });
     const reports = await MonthlyReport.find({ ...period, $or: scopes })
-      .select('level district area month submittedAt lastEditedAt unlockedUntil numbers answers').lean();
+      .select('level district area month submittedAt submittedByKind lastEditedAt lastEditedByKind unlockedUntil numbers answers mark')
+      .populate('mark.by', PEOPLE).lean();
 
     const months = yearly ? monthsElapsed(period.year) : 1;
     const tree = yearly
@@ -413,7 +449,7 @@ router.get('/consolidated', async (req, res) => {
         period: yearly ? { year: period.year, month: null } : period,
         months,
         current: currentPeriod(),
-        viewer: { level: scope.level, view: all ? 'all' : areaOnly ? 'area' : 'district' },
+        viewer: { level: scope.level, view: all ? 'all' : areaList ? 'areas' : areaOnly ? 'area' : 'district' },
         canUnlock: {
           state: !yearly && req.user.role === 'state_admin',
           district: !yearly && req.user.role === 'state_admin',
@@ -476,6 +512,52 @@ router.post('/unlock', async (req, res) => {
   } catch (error) {
     console.error('Unlock report error:', error);
     fail(res, 500, 'Failed to unlock the report');
+  }
+});
+
+// @route POST /api/monthly-reports/mark { area, year, month, value } — the one-click area mark.
+//        Murabi Admins: each of their areas; Area Admins proper: their own area. Follows
+//        the report's edit window (own month + 2, or unlocked by a higher level).
+router.post('/mark', async (req, res) => {
+  try {
+    const period = parsePeriod(req.body || {});
+    if (period.error) return fail(res, 400, period.error);
+    if (typeof req.body?.value !== 'boolean') return fail(res, 400, 'value must be true or false');
+    const scope = await scopeOrFail(req, res);
+    if (!scope) return;
+    if (scope.level !== 'area' || !scope.canMark) return fail(res, 403, 'Only a Murabi Admin or the Area Admin can mark this area');
+    await ensureForms();
+
+    const existing = await MonthlyReport.findOne({ scopeKey: scope.scopeKey, ...period });
+    const state = editState({ ...period, unlockedUntil: existing?.unlockedUntil });
+    if (state.future) return fail(res, 400, 'You cannot mark a month that has not started');
+    if (state.locked) return fail(res, 423, 'This month is locked. Ask a higher level to unlock it.');
+
+    const form = await ReportForm.findOne({ level: 'area' }).lean();
+    const published = await formForReport('area', form, existing, true);
+    const doc = existing || new MonthlyReport({
+      level: 'area', ...period, scopeKey: scope.scopeKey, district: scope.district, area: scope.area,
+    });
+    applyMark(doc, {
+      value: req.body.value,
+      userId: req.user._id,
+      kind: reportKindOf(req.user) === 'murabi' ? 'murabi' : 'area',
+      field: markFieldOf(published?.fields),
+      now: new Date(),
+    });
+    doc.markModified('answers');
+    try {
+      await doc.save();
+    } catch (error) {
+      if (error?.code === 11000) return fail(res, 409, 'Someone just saved this report. Reload and try again.');
+      throw error;
+    }
+
+    const saved = await withPeople(MonthlyReport.findOne({ scopeKey: scope.scopeKey, ...period })).lean();
+    res.json({ success: true, message: req.body.value ? 'Marked' : 'Mark removed', data: reportView(saved) });
+  } catch (error) {
+    console.error('Mark report error:', error);
+    fail(res, 500, 'Failed to save the mark');
   }
 });
 

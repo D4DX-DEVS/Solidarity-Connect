@@ -1,4 +1,5 @@
 // API utility functions
+import { areaScopeHeaders } from './areaScope';
 // Temporary hardcode for testing - replace with environment variable later
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'https://solidarity-app-api-erv6h.ondigitalocean.app/api';
 
@@ -36,6 +37,7 @@ const getAuthHeaders = () => {
   return {
     'Content-Type': 'application/json',
     ...(token && { 'Authorization': `Bearer ${token}` }),
+    ...areaScopeHeaders(),
   };
 };
 
@@ -93,6 +95,7 @@ export const api = {
       method: 'POST',
       headers: {
         ...(token && { 'Authorization': `Bearer ${token}` }),
+        ...areaScopeHeaders(),
         // Don't set Content-Type for FormData, let browser set it with boundary
       },
       body: formData,

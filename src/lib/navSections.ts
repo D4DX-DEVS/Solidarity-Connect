@@ -29,6 +29,8 @@ export const SECTIONS: NavSection[] = [
       // Age-over members (by birth year and term) — state admin only
       { label: "Archives", path: "/archives", icon: Archive, roles: ["state_admin"] },
       { label: "Admins", path: "/state-admin/users", icon: UserCog, roles: ["state_admin"] },
+      // Same page, locked to Murabi Admins of their district
+      { label: "Murabi Admins", path: "/state-admin/users", icon: UserCog, roles: ["district_admin"] },
       { label: "Transfers", path: "/state-admin/transfer-approvals", icon: ArrowRightLeft, roles: ["state_admin", "district_admin"] },
       { label: "Role Management", path: "/role-management", icon: Shield, roles: ["state_admin", "district_admin", "group_admin"] },
       { label: "Requests", path: "/requests", icon: FileCheck, roles: ["group_admin"] },

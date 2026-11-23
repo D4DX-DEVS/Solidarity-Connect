@@ -55,8 +55,14 @@ function summary(report) {
     submitted: Boolean(report.submittedAt),
     reportId: idOf(report._id),
     submittedAt: report.submittedAt || null,
+    submittedByKind: report.submittedByKind || null,
     lastEditedAt: report.lastEditedAt || null,
+    lastEditedByKind: report.lastEditedByKind || null,
     unlockedUntil: report.unlockedUntil || null,
+    // Area reports: the one-click mark and who made it (Area / Murabi Admin)
+    ...(report.level === 'area' && report.mark?.at
+      ? { mark: { value: Boolean(report.mark.value), byKind: report.mark.byKind || null, byName: report.mark.by?.name || null, at: report.mark.at } }
+      : {}),
     numbers,
     // Area reports break down by unit; a year's months arrive already merged
     ...(report.level === 'area' ? { units: report.submittedAt ? report.units ?? unitsOf(report.answers) : [] } : {}),

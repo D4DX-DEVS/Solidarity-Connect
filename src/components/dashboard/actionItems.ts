@@ -1,5 +1,5 @@
 import { FEATURES } from "@/lib/features";
-import { ArrowRightLeft, CalendarDays, ClipboardList, FileCheck, FileClock, MapPinOff } from "lucide-react";
+import { ArrowRightLeft, BadgeCheck, CalendarDays, ClipboardList, FileCheck, FileClock, Layers, MapPinOff } from "lucide-react";
 import type { DashboardOverview, DashboardSummary, HierarchyRow } from "@/hooks/useDashboardOverview";
 import type { ActionItem } from "./ActionQueue";
 import { daysLeft, deadlineLabel, reportLink, reportMonthName } from "./reportStatus";
@@ -57,7 +57,24 @@ export function reportItems(overview: DashboardOverview | undefined, onViewRows?
   const items: ActionItem[] = [];
 
   const { own } = report;
-  if (own && !own.submitted && days >= 0) {
+  // Areas still to mark this month (Murabi: each of their areas; Area Admin: their own).
+  const unmarked = (own?.marks ?? []).filter((a) => !a.marked);
+  if (own && unmarked.length > 0 && days >= 0) {
+    items.push({
+      key: "own-marks",
+      severity: days <= 3 ? "urgent" : "review",
+      icon: BadgeCheck,
+      title: own.isMurabi
+        ? `Mark ${plural(unmarked.length, "area")} for ${month}`
+        : `Mark ${month} for ${own.label}`,
+      detail: own.isMurabi ? `${unmarked.map((a) => a.name).join(", ")} · ${due}` : due,
+      cta: "Mark",
+      to: reportLink(report, "mine"),
+    });
+  }
+
+  // A Murabi does not fill the area report, so the "isn't in yet" reminder is the Area Admin's.
+  if (own && !own.submitted && days >= 0 && !own.isMurabi) {
     items.push(own.canFill
       ? {
         key: "own-report",
@@ -123,6 +140,22 @@ export function uncoveredAreasItem(overview: DashboardOverview | undefined, to: 
     icon: MapPinOff,
     title: `${plural(n, "area")} without an area admin`,
     detail: `Of ${overview?.areas.total ?? 0} areas — assign someone to run them`,
+    count: n,
+    cta: "Assign",
+    to,
+  }];
+}
+
+/** State / district: areas no active Murabi Admin holds, with a way to assign one. */
+export function uncoveredMurabiItem(overview: DashboardOverview | undefined, to: string): ActionItem[] {
+  const n = overview?.areas.withoutMurabi ?? 0;
+  if (n === 0) return [];
+  return [{
+    key: "no-murabi",
+    severity: "review",
+    icon: Layers,
+    title: `${plural(n, "area")} without a Murabi`,
+    detail: `${n} of ${overview?.areas.total ?? 0} areas — each area can have one Murabi Admin`,
     count: n,
     cta: "Assign",
     to,

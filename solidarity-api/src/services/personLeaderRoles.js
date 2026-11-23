@@ -58,10 +58,15 @@ export const groupPeople = (logins) => {
   });
 };
 
-// Same wording as the app (src/lib/adminKinds.ts): every area-level login is an "Area Admin".
+// Same wording as the app (src/lib/adminKinds.ts): area-level logins are "Area Admin",
+// except a Murabi Admin, which is its own login.
 const ADMIN_LABELS = { state_admin: 'State Admin', district_admin: 'District Admin', group_admin: 'Area Admin' };
 
-export const recordLabel = (r) => (isAdminRecord(r) ? ADMIN_LABELS[r.role] || r.role : 'member record');
+export const recordLabel = (r) => {
+  if (!isAdminRecord(r)) return 'member record';
+  if (r.role === 'group_admin' && r.adminKind === 'murabi') return 'Murabi Admin';
+  return ADMIN_LABELS[r.role] || r.role;
+};
 
 const toOrder = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 

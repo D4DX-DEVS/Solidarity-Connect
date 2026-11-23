@@ -2,6 +2,9 @@ import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
 import Group from '../models/Group.js';
 import District from '../models/District.js';
+import { areaGroupQuery, selectedAreaOf } from '../services/murabiAreas.js';
+
+export { areasOf, allAreasOf, coversAreaName, isMurabi } from '../services/murabiAreas.js';
 
 // Verify JWT token
 export const authenticate = async (req, res, next) => {
@@ -45,6 +48,12 @@ export const authenticate = async (req, res, next) => {
         }
       }
     }
+
+    // Murabi area switcher: narrows this request to one of the Murabi's own areas.
+    // Anything else in the header is ignored — it can never widen scope.
+    const selected = selectedAreaOf(user, req.header('X-Area-Scope'));
+    // Non-enumerable: request state only, never saved or serialised with the user.
+    if (selected) Object.defineProperty(user, 'selectedArea', { value: selected, enumerable: false, configurable: true });
 
     req.user = user;
     next();
@@ -117,17 +126,15 @@ export const adminKindQuery = (kind) => {
   }
 };
 
-// Groups belonging to an area-level admin's area: same district, group name
-// matching the admin's area name (roleTag.roleDescription). Area admins see
-// exactly these groups' members — never the whole district. Returns [] when
-// the admin has no resolvable area.
-export const areaGroupIdsFor = async (user) => {
-  const areaName = user?.roleTag?.roleDescription;
-  const districtId = user?.district?._id || user?.district;
-  if (!areaName || !districtId) return [];
-  // Anchored — "ALAPPUZHA" must not match "AMBALAPPUZHA".
-  const areaRegex = new RegExp(`^${areaName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-  const groups = await Group.find({ district: districtId, name: areaRegex }).select('_id').lean();
+// Groups belonging to an area-level admin's areas: same district, group name
+// matching one of the admin's area names (areasOf — one for an Area Admin, the
+// list for a Murabi, narrowed by the area switcher). Area admins see exactly these
+// groups' members — never the whole district. `only` narrows to one area of the
+// list. Returns [] when there is no resolvable area.
+export const areaGroupIdsFor = async (user, { only } = {}) => {
+  const query = areaGroupQuery(user, { only });
+  if (!query) return [];
+  const groups = await Group.find(query).select('_id').lean();
   return groups.map(g => g._id);
 };
 

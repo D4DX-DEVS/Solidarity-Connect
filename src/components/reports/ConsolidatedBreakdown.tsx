@@ -1,11 +1,12 @@
 import { Fragment, useState } from "react";
-import { CheckCircle2, ChevronDown, CircleDashed, Eye, LockOpen, XCircle } from "lucide-react";
+import { BadgeCheck, CheckCircle2, ChevronDown, CircleDashed, Eye, LockOpen, XCircle } from "lucide-react";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { unitColumnsOf } from "@/lib/consolidatedSummary";
 import { langOf } from "@/lib/malayalam";
+import { markerKindLabel } from "@/lib/adminKinds";
 import { cn } from "@/lib/utils";
 import { formatDate, groupBySection, type ReportLevel } from "@/lib/reportForm";
 import type { Consolidated, DistrictRow, NumberColumn, ReportSummary } from "@/services/monthlyReportService";
@@ -43,11 +44,26 @@ function MonthsBadge({ submitted, total }: { submitted: number; total: number })
   );
 }
 
-/** Submitted / Not submitted for a month; months submitted for a year. */
+/** An area's one-click mark, naming the kind of admin who made it. */
+export function MarkedBadge({ report }: { report: ReportSummary }) {
+  if (!report.mark?.value) return null;
+  const by = markerKindLabel(report.mark.byKind);
+  return (
+    <Badge
+      variant="outline"
+      className="shrink-0 gap-1 whitespace-nowrap border-teal-500/40 text-teal-700 dark:text-teal-300"
+      title={report.mark.byName ? `${report.mark.byName}${by ? ` · ${by}` : ""}` : undefined}
+    >
+      <BadgeCheck className="size-3.5" />Marked{by ? ` · ${by}` : ""}
+    </Badge>
+  );
+}
+
+/** Submitted / Not submitted for a month (plus an area's mark); months submitted for a year. */
 export function ReportStatus({ data, report }: { data: Consolidated; report: ReportSummary }) {
   return data.span === "year"
     ? <MonthsBadge submitted={report.monthsSubmitted ?? 0} total={data.months} />
-    : <SubmittedBadge report={report} />;
+    : <span className="inline-flex flex-wrap gap-1"><SubmittedBadge report={report} /><MarkedBadge report={report} /></span>;
 }
 
 /** Areas column: areas submitted for a month; monthly area reports for a year. */
@@ -87,7 +103,7 @@ export function RowActions({ data, level, report, scopeId, name, onView, onUnloc
   );
 }
 
-function NumberList({ columns, numbers }: { columns: NumberColumn[]; numbers: Record<string, number> }) {
+export function NumberList({ columns, numbers }: { columns: NumberColumn[]; numbers: Record<string, number> }) {
   return (
     <div className="space-y-3">
       {groupBySection(columns).map((group, i) => (

@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Search, Users, Edit, ArrowRightLeft, Wallet, Clock, Plus, Phone, Mail, MapPin, Home, ShieldCheck, Download, Loader2, Trash2 } from "lucide-react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { useDebouncedParam, useListParams } from "@/hooks/useListParams";
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -122,42 +123,30 @@ const Members = () => {
     pending: 0
   });
 
-  // Dashboards hand a search over as /members?search=…
-  const [searchParams] = useSearchParams();
-  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("search") ?? "");
-  const [selectedDistrict, setSelectedDistrict] = useState("");
-  const [selectedGroup, setSelectedGroup] = useState("");
-  const [selectedStatus, setSelectedStatus] = useState("");
+  // The URL holds search, filters, page and rows, so Back from a member returns to the
+  // same list (and dashboards can hand a search over as /members?search=…)
+  const list = useListParams();
+  const [searchQuery, setSearchQuery] = useDebouncedParam(list, "search", 500);
+  const debouncedSearchQuery = list.getParam("search");
+  const selectedDistrict = list.getParam("district");
+  const selectedGroup = list.getParam("area");
+  const selectedStatus = list.getParam("status");
+  const { page: currentPage, pageSize: itemsPerPage, setPage: setCurrentPage, setPageSize: setItemsPerPage } = list;
+  // Every filter change goes back to page 1; a new district clears the area (areas belong to one)
+  const setSelectedDistrict = (value: string) => list.setParams({ district: value, area: "" });
+  const setSelectedGroup = (value: string) => list.setParam("area", value);
+  const setSelectedStatus = (value: string) => list.setParam("status", value);
   const [selectedMember, setSelectedMember] = useState<Member | null>(null);
   const [showTransfer, setShowTransfer] = useState(false);
   const [showBaithul, setShowBaithul] = useState(false);
 
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState(1);
+  // Pagination totals (page + rows live in the URL above)
   const [totalPages, setTotalPages] = useState(1);
   const [totalDocs, setTotalDocs] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [itemsPerPage, setItemsPerPage] = useState(20);
   const [approvingMemberId, setApprovingMemberId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [exporting, setExporting] = useState(false);
-
-  // Debounced search state
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(searchQuery);
-
-  // Debounce search query
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery);
-    }, 500);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // Reset to first page when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearchQuery, selectedDistrict, selectedGroup, selectedStatus]);
 
   // ponytail: cached queries — filters and list survive navigation away and back
   const { data: districts = [] } = useQuery({
@@ -179,13 +168,6 @@ const Members = () => {
     enabled: userRole === 'state_admin' || userRole === 'district_admin',
   });
 
-  // Clear the group filter whenever the district filter changes
-  useEffect(() => {
-    if (selectedDistrict && (userRole === 'state_admin' || userRole === 'district_admin')) {
-      setSelectedGroup("");
-    }
-  }, [selectedDistrict, userRole]);
-
   // Shared with handleExport so the download always matches the on-screen filters
   const memberFilterParams = {
     ...(debouncedSearchQuery ? { search: debouncedSearchQuery } : {}),
@@ -201,13 +183,15 @@ const Members = () => {
     page: currentPage.toString(),
     limit: itemsPerPage.toString(),
     sort: '-createdAt',
-    // Skip heavy stats aggregation on page 2+; page resets to 1 when filters change
-    ...(currentPage > 1 ? { includeStats: 'false' } : {}),
   };
+  // Skip the heavy stats aggregation on page 2+ once the chips have their numbers. Opening
+  // straight on a later page (Back, refresh, shared link) still fetches them the first time.
+  const [statsLoaded, setStatsLoaded] = useState(false);
+  const skipStats = currentPage > 1 && statsLoaded;
 
   const { data: membersResult, isPending: loading, isError: membersError } = useQuery({
     queryKey: ['members', 'list', memberQueryParams, refreshKey],
-    queryFn: () => membersAPI.getMembers(memberQueryParams),
+    queryFn: () => membersAPI.getMembers({ ...memberQueryParams, ...(skipStats ? { includeStats: 'false' } : {}) }),
     placeholderData: keepPreviousData,
   });
 
@@ -221,7 +205,10 @@ const Members = () => {
 
   // Stats only come back on page 1 — keep the last known set for later pages
   useEffect(() => {
-    if (membersResult?.statistics) setStatistics(membersResult.statistics);
+    if (membersResult?.statistics) {
+      setStatistics(membersResult.statistics);
+      setStatsLoaded(true);
+    }
     const p = membersResult?.pagination;
     if (p) {
       setTotalPages(p.totalPages);
@@ -406,7 +393,7 @@ const Members = () => {
             return (
               <button
                 key={chip.title}
-                onClick={() => { setSelectedStatus(chip.status); setCurrentPage(1); }}
+                onClick={() => setSelectedStatus(chip.status)}
                 className={`flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                   active
                     ? "border-primary bg-primary text-primary-foreground"
@@ -647,7 +634,7 @@ const Members = () => {
             totalPages={totalPages}
             totalDocs={totalDocs}
             onPageChange={setCurrentPage}
-            onPageSizeChange={(size) => { setItemsPerPage(size); setCurrentPage(1); }}
+            onPageSizeChange={setItemsPerPage}
             itemLabel="members"
           />
         )}

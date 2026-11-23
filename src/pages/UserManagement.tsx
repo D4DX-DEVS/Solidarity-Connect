@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Users,
   Plus,
@@ -54,7 +54,9 @@ import {
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
-import { getRoleLabel, ROLE_FILTER_OPTIONS } from "@/lib/adminKinds";
+import { getRoleLabel, isMurabiAdmin, ROLE_FILTER_OPTIONS } from "@/lib/adminKinds";
+import { useAuth } from "@/contexts/AuthContext";
+import { MurabiAreasPicker } from "@/components/admins/MurabiAreasPicker";
 import { confirmAction } from "@/lib/confirm";
 import { undoableDelete, usePendingDeletes } from "@/lib/undoDelete";
 import { useLatest } from "@/hooks/useLatest";
@@ -79,9 +81,33 @@ interface User {
   isActive: boolean;
   isLeader?: boolean;
   roleTag?: { type?: string; name?: string };
+  // A Murabi Admin's areas (first = main area); empty for other accounts.
+  murabiAreas?: { group: string; name: string }[];
   lastLogin?: string;
   createdAt: string;
 }
+
+interface AdminForm {
+  name: string;
+  phone: string;
+  email: string;
+  role: string;
+  adminKind: "area" | "murabi";
+  district: string;
+  group: string;
+  murabiAreas: string[];
+}
+
+// The role picker lists Murabi Admin as its own choice; it is role group_admin + adminKind murabi.
+const MURABI_ROLE = "group_admin:murabi";
+const roleValueOf = (form: AdminForm) => (form.role === "group_admin" && form.adminKind === "murabi" ? MURABI_ROLE : form.role);
+
+/** What POST/PUT /users takes: Murabi accounts send their area list, others their one area. */
+const toPayload = (form: AdminForm) => {
+  const { murabiAreas, adminKind, ...rest } = form;
+  if (form.role !== "group_admin") return { ...rest, adminKind: "area" };
+  return adminKind === "murabi" ? { ...rest, group: "", adminKind, murabiAreas } : { ...rest, adminKind };
+};
 
 interface Member {
   _id: string;
@@ -147,6 +173,12 @@ const applyRoleFilter = (params: QueryParams, roleFilter: string) => {
 const UserManagement = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
+  // District admins manage the Murabi Admins of their own district only (role + district locked).
+  const { user: me } = useAuth();
+  const isDistrictAdmin = me?.role === "district_admin";
+  const emptyForm = (): AdminForm => (isDistrictAdmin
+    ? { name: "", phone: "", email: "", role: "group_admin", adminKind: "murabi", district: me?.district?._id || "", group: "", murabiAreas: [] }
+    : { name: "", phone: "", email: "", role: "", adminKind: "area", district: "", group: "", murabiAreas: [] });
   
   const [users, setUsers] = useState<User[]>([]);
   const pendingDeletes = usePendingDeletes();
@@ -159,7 +191,7 @@ const UserManagement = () => {
   const [searching, setSearching] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<string>("all");
+  const [roleFilter, setRoleFilter] = useState<string>(isDistrictAdmin ? MURABI_ROLE : "all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [districtFilter, setDistrictFilter] = useState<string>("all");
   const [groupFilter, setGroupFilter] = useState<string>("all");
@@ -178,15 +210,21 @@ const UserManagement = () => {
   const [savingLeader, setSavingLeader] = useState(false);
   
   // Form state
-  const [formData, setFormData] = useState({
-    name: "",
-    phone: "",
-    email: "",
-    role: "",
-    district: "",
-    group: ""
-  });
+  const [formData, setFormData] = useState<AdminForm>(emptyForm);
   const [existingRoles, setExistingRoles] = useState<string[]>([]);
+
+  // "Assign Murabi" from Master Data → Areas: open Add with the district and that area picked.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    if (searchParams.get("addMurabi") !== "1") return;
+    const district = isDistrictAdmin ? me?.district?._id || "" : searchParams.get("district") || "";
+    const area = searchParams.get("area");
+    setFormData({ ...emptyForm(), role: "group_admin", adminKind: "murabi", district, murabiAreas: area ? [area] : [] });
+    setShowCreateDialog(true);
+    setSearchParams({}, { replace: true });
+    // emptyForm only reads the signed-in account, which does not change on this page
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
 
   const roleLabels = {
     state_admin: "State Admin", 
@@ -241,18 +279,19 @@ const UserManagement = () => {
       try {
         const token = localStorage.getItem('token');
         if (!token) { navigate('/login'); return; }
+        // Admin stats are state-admin only; a district admin's page lists their Murabis.
         const [statsResult, districtsResult] = await Promise.all([
-          usersAPI.getUserStats(),
+          isDistrictAdmin ? Promise.resolve(null) : usersAPI.getUserStats(),
           districtsAPI.getDistricts({ limit: 100, isActive: true })
         ]);
-        setUserStats(statsResult.data.statistics);
+        if (statsResult) setUserStats(statsResult.data.statistics);
         setDistricts(districtsResult.data || []);
       } catch (err) {
         console.error('Error fetching init data:', err);
       }
     };
     init();
-  }, [navigate]);
+  }, [navigate, isDistrictAdmin]);
 
   const [filterRole] = roleFilter.split(':');
   const isMemberView = filterRole === 'member';
@@ -348,14 +387,14 @@ const UserManagement = () => {
 
   const handleCreateUser = async () => {
     try {
-      const result = await usersAPI.createUser(formData);
+      await usersAPI.createUser(toPayload(formData));
       
       toast({
         title: "Success",
         description: "User created successfully",
       });
       setShowCreateDialog(false);
-      setFormData({ name: "", phone: "", email: "", role: "", district: "", group: "" });
+      setFormData(emptyForm());
       setExistingRoles([]);
       fetchData();
     } catch (error) {
@@ -385,14 +424,14 @@ const UserManagement = () => {
     if (!editingUser) return;
 
     try {
-      const result = await usersAPI.updateUser(editingUser._id, formData);
+      await usersAPI.updateUser(editingUser._id, toPayload(formData));
       
       toast({
         title: "Success",
         description: "User updated successfully",
       });
       setEditingUser(null);
-      setFormData({ name: "", phone: "", email: "", role: "", district: "", group: "" });
+      setFormData(emptyForm());
       fetchData();
     } catch (error) {
       toast({
@@ -500,8 +539,10 @@ const UserManagement = () => {
       phone: user.phone,
       email: user.email || "",
       role: user.role,
+      adminKind: isMurabiAdmin(user) ? "murabi" : "area",
       district: user.district?._id || "",
-      group: user.group?._id || ""
+      group: user.group?._id || "",
+      murabiAreas: (user.murabiAreas || []).map((a) => a.group),
     });
     
     // Load groups for the user's district if they have one
@@ -559,8 +600,8 @@ const UserManagement = () => {
     <PageShell>
       <PageHero
         eyebrow="Access Control"
-        title="Admin Management"
-        subtitle="Manage admin accounts, filters, and leader assignments."
+        title={isDistrictAdmin ? "Murabi Admins" : "Admin Management"}
+        subtitle={isDistrictAdmin ? `Murabi Admins of ${me?.district?.name ?? "your district"} and the areas they hold.` : "Manage admin accounts, filters, and leader assignments."}
         icon={<Users className="h-6 w-6" />}
       />
 
@@ -570,7 +611,7 @@ const UserManagement = () => {
           <MetricCard title="Members Found" value={String(totalDocs)} icon={Users} tone="primary" />
           <MetricCard title="Districts" value={String(districts.length)} icon={Building2} tone="neutral" />
         </div>
-      ) : roleFilter !== "all" ? (
+      ) : roleFilter !== "all" || isDistrictAdmin ? (
         <div className="grid grid-cols-2 gap-2 sm:gap-3">
           <MetricCard
             title={`${ROLE_FILTER_OPTIONS.find((o) => o.value === roleFilter)?.label ?? "Users"} Found`}
@@ -578,7 +619,7 @@ const UserManagement = () => {
             icon={Users}
             tone="primary"
           />
-          <MetricCard title="Total Admins" value={String(userStats?.totalUsers ?? 0)} icon={Shield} tone="neutral" />
+          {!isDistrictAdmin && <MetricCard title="Total Admins" value={String(userStats?.totalUsers ?? 0)} icon={Shield} tone="neutral" />}
         </div>
       ) : userStats && (
         <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
@@ -608,7 +649,7 @@ const UserManagement = () => {
                   />
                 </div>
 
-                <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setStatusFilter("all"); }}>
+                {!isDistrictAdmin && <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setStatusFilter("all"); }}>
                   <SelectTrigger className="w-full lg:w-44 lg:flex-none">
                     <SelectValue placeholder="Filter by role" />
                   </SelectTrigger>
@@ -619,7 +660,7 @@ const UserManagement = () => {
                       </SelectItem>
                     ))}
                   </SelectContent>
-                </Select>
+                </Select>}
 
                 <Select value={statusFilter} onValueChange={setStatusFilter}>
                   <SelectTrigger className="w-full lg:w-40 lg:flex-none">
@@ -640,7 +681,7 @@ const UserManagement = () => {
                   </SelectContent>
                 </Select>
 
-                <Select
+                {!isDistrictAdmin && <Select
                   value={districtFilter}
                   onValueChange={(val) => {
                     setDistrictFilter(val);
@@ -659,7 +700,7 @@ const UserManagement = () => {
                       </SelectItem>
                     ))}
                   </SelectContent>
-                </Select>
+                </Select>}
 
                 {districtFilter !== "all" && (
                   <Select
@@ -682,14 +723,14 @@ const UserManagement = () => {
                 )}
 
                 {/* Active filter chips + clear button */}
-                {(roleFilter !== "all" || statusFilter !== "all" || districtFilter !== "all" || groupFilter !== "all" || searchTerm) && (
+                {((roleFilter !== "all" && !isDistrictAdmin) || statusFilter !== "all" || districtFilter !== "all" || groupFilter !== "all" || searchTerm) && (
                   <Button
                     variant="ghost"
                     size="sm"
                     className="w-full text-muted-foreground hover:text-foreground lg:w-auto"
                     onClick={() => {
                       setSearchTerm("");
-                      setRoleFilter("all");
+                      setRoleFilter(isDistrictAdmin ? MURABI_ROLE : "all");
                       setStatusFilter("all");
                       setDistrictFilter("all");
                       setGroupFilter("all");
@@ -705,14 +746,14 @@ const UserManagement = () => {
                   <DialogTrigger asChild>
                     <Button className="w-full shrink-0 px-3 sm:px-4 lg:ml-auto lg:w-auto">
                       <Plus className="mr-2 h-4 w-4" />
-                      Add User
+                      {isDistrictAdmin ? "Add Murabi Admin" : "Add User"}
                     </Button>
                   </DialogTrigger>
                 </Dialog>
               </div>
 
               {/* Active filter summary chips */}
-              {(roleFilter !== "all" || statusFilter !== "all" || districtFilter !== "all" || groupFilter !== "all") && (
+              {((roleFilter !== "all" && !isDistrictAdmin) || statusFilter !== "all" || districtFilter !== "all" || groupFilter !== "all") && (
                 <div className="flex flex-wrap gap-2">
                   {roleFilter !== "all" && (
                     <Badge variant="secondary" className="gap-1 cursor-pointer" onClick={() => setRoleFilter("all")}>
@@ -860,7 +901,11 @@ const UserManagement = () => {
                       <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="Phone"><Phone className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{user.phone}</div>
                       {user.email && <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="Email"><Mail className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{user.email}</div>}
                       {user.district && <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="District"><Building2 className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{user.district.name}</div>}
-                      {user.group && <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="Area"><Users className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{user.group.name}</div>}
+                      {isMurabiAdmin(user) && user.murabiAreas?.length
+                        ? user.murabiAreas.map((area) => (
+                            <div key={area.group} className="flex shrink-0 items-center gap-1 rounded-full bg-teal-100 px-1.5 py-0.5 text-teal-800 sm:gap-1.5 sm:px-2 sm:py-1" title="Murabi area"><Users className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{area.name}</div>
+                          ))
+                        : user.group && <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="Area"><Users className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{user.group.name}</div>}
                       <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="Created"><CalendarDays className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{new Date(user.createdAt).toLocaleDateString()}</div>
                       {user.lastLogin && (
                         <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/65 px-1.5 py-0.5 sm:gap-1.5 sm:px-2 sm:py-1" title="Last login"><Clock3 className="h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" />{new Date(user.lastLogin).toLocaleDateString()}</div>
@@ -892,7 +937,7 @@ const UserManagement = () => {
                           </>
                         )}
                       </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => handleToggleLeader(user)}>
+                      {!isDistrictAdmin && <DropdownMenuItem onClick={() => handleToggleLeader(user)}>
                         {user.isLeader ? (
                           <>
                             <StarOff className="h-4 w-4 mr-2" />
@@ -904,15 +949,15 @@ const UserManagement = () => {
                             Make Leader
                           </>
                         )}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem 
+                      </DropdownMenuItem>}
+                      {!isDistrictAdmin && <DropdownMenuSeparator />}
+                      {!isDistrictAdmin && <DropdownMenuItem
                         onClick={() => handleDeleteUser(user)}
                         className="text-destructive"
                       >
                         <Trash2 className="h-4 w-4 mr-2" />
                         Delete User
-                      </DropdownMenuItem>
+                      </DropdownMenuItem>}
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -968,7 +1013,7 @@ const UserManagement = () => {
         if (!open) {
           setShowCreateDialog(false);
           setEditingUser(null);
-          setFormData({ name: "", phone: "", email: "", role: "", district: "", group: "" });
+          setFormData(emptyForm());
           setExistingRoles([]);
           setGroups([]); // Clear groups when dialog is closed
         }
@@ -976,7 +1021,9 @@ const UserManagement = () => {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {editingUser ? "Edit User" : "Create New User"}
+              {isDistrictAdmin
+                ? (editingUser ? "Edit Murabi Admin" : "Add Murabi Admin")
+                : (editingUser ? "Edit User" : "Create New User")}
             </DialogTitle>
           </DialogHeader>
           
@@ -998,6 +1045,7 @@ const UserManagement = () => {
                 value={formData.phone}
                 onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                 onBlur={handlePhoneBlur}
+                disabled={isDistrictAdmin && !!editingUser}
                 placeholder="+91XXXXXXXXXX"
               />
               {existingRoles.length > 0 && (
@@ -1018,25 +1066,40 @@ const UserManagement = () => {
               />
             </div>
 
+            {!isDistrictAdmin && (
             <div>
               <Label htmlFor="role">Role *</Label>
-              <Select value={formData.role} onValueChange={(value) => setFormData({ ...formData, role: value })}>
-                <SelectTrigger>
+              <Select
+                value={roleValueOf(formData)}
+                onValueChange={(value) => {
+                  const murabi = value === MURABI_ROLE;
+                  setFormData({ ...formData, role: murabi ? "group_admin" : value, adminKind: murabi ? "murabi" : "area" });
+                }}
+              >
+                <SelectTrigger id="role">
                   <SelectValue placeholder="Select role" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="state_admin">State Admin</SelectItem>
                   <SelectItem value="district_admin">District Admin</SelectItem>
                   <SelectItem value="group_admin">Area Admin</SelectItem>
+                  <SelectItem value={MURABI_ROLE}>Murabi Admin (one or more areas)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+            )}
 
-            {(formData.role === 'district_admin' || formData.role === 'group_admin') && (
+            {isDistrictAdmin && (
+              <p className="rounded-md bg-muted/65 px-3 py-2 text-sm text-muted-foreground">
+                Murabi Admin · {me?.district?.name ?? "your district"}
+              </p>
+            )}
+
+            {!isDistrictAdmin && (formData.role === 'district_admin' || formData.role === 'group_admin') && (
               <div>
                 <Label htmlFor="district">District *</Label>
                 <Select value={formData.district} onValueChange={(value) => {
-                  setFormData({ ...formData, district: value, group: "" });
+                  setFormData({ ...formData, district: value, group: "", murabiAreas: [] });
                   // Fetch groups for the selected district
                   if (value) {
                     fetchGroupsForDistrict(value);
@@ -1056,7 +1119,16 @@ const UserManagement = () => {
               </div>
             )}
 
-            {formData.role === 'group_admin' && formData.district && (
+            {formData.role === 'group_admin' && formData.adminKind === 'murabi' && formData.district && (
+              <MurabiAreasPicker
+                district={formData.district}
+                value={formData.murabiAreas}
+                onChange={(ids) => setFormData({ ...formData, murabiAreas: ids })}
+                editingUserId={editingUser?._id}
+              />
+            )}
+
+            {formData.role === 'group_admin' && formData.adminKind !== 'murabi' && formData.district && (
               <div>
                 <Label htmlFor="group">Area *</Label>
                 <Select 
@@ -1094,7 +1166,8 @@ const UserManagement = () => {
               <Button 
                 onClick={editingUser ? handleUpdateUser : handleCreateUser}
                 className="flex-1"
-                disabled={!formData.name || !formData.phone || !formData.role}
+                disabled={!formData.name || !formData.phone || !formData.role
+                  || (formData.adminKind === 'murabi' && formData.murabiAreas.length === 0)}
               >
                 {editingUser ? "Update User" : "Create User"}
               </Button>
@@ -1103,7 +1176,7 @@ const UserManagement = () => {
                 onClick={() => {
                   setShowCreateDialog(false);
                   setEditingUser(null);
-                  setFormData({ name: "", phone: "", email: "", role: "", district: "", group: "" });
+                  setFormData(emptyForm());
                   setGroups([]); // Clear groups when canceling
                 }}
               >

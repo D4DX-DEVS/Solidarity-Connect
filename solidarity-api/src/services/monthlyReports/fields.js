@@ -104,6 +104,9 @@ function cleanField(raw, earlier) {
     }
   }
 
+  // Area form: the yes/no question the one-click "Mark" answers (Murabi / Area Admin).
+  if (type === 'yesno' && raw.murabiMark === true) field.murabiMark = true;
+
   const { condition, error } = cleanCondition(raw.condition, field, earlier);
   if (error) return { error };
   if (condition) field.condition = condition;
@@ -146,6 +149,10 @@ export function normaliseFormFields(rawFields, { savedIds, nextFieldId }) {
     const target = field.condition && earlier.get(field.condition.fieldId);
     if (target && sectionOf.has(target.id) && sectionOf.get(target.id) !== sectionOf.get(id) && target.type !== 'number') {
       return { error: `"${field.label}": a show/hide rule outside a per-unit section can only use a number question from it` };
+    }
+    if (field.murabiMark) {
+      if (sectionOf.has(id)) return { error: `"${field.label}": the Mark question cannot be inside a per-unit section` };
+      if (fields.some((f) => f.murabiMark)) return { error: 'Only one question can be the Mark question' };
     }
     fields.push(field);
     earlier.set(id, field);

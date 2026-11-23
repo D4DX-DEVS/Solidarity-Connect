@@ -1,4 +1,6 @@
 import { History } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { markerKindLabel } from "@/lib/adminKinds";
 import { formatDateTime, type ReportField } from "@/lib/reportForm";
 import type { HistoryEntry } from "@/services/monthlyReportService";
 
@@ -6,6 +8,8 @@ const ACTION_LABELS: Record<HistoryEntry["action"], string> = {
   submitted: "submitted the report",
   edited: "edited",
   unlocked: "unlocked the month",
+  marked: "marked the area",
+  unmarked: "removed the mark",
 };
 
 /** Who did what to a report, newest first, naming the questions each edit changed. */
@@ -28,6 +32,8 @@ export function ReportHistory({ history, fields }: { history: HistoryEntry[]; fi
             <li key={`${entry.at}-${i}`} className="rounded-lg border bg-muted/30 px-3 py-2 text-sm">
               <div>
                 <span className="font-medium">{entry.by?.name || "Someone"}</span>{" "}
+                {/* Kind at save time (older entries have none) */}
+                {entry.byKind ? <Badge variant="outline" className="mr-1 px-1.5 py-0 text-[10px] font-normal">{markerKindLabel(entry.byKind)}</Badge> : null}
                 <span className="text-muted-foreground">{ACTION_LABELS[entry.action]}</span>
                 {changed ? <span className="text-muted-foreground"> {changed}</span> : null}
               </div>

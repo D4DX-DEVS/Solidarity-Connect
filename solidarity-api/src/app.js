@@ -83,7 +83,8 @@ export function createApp({ worker = false } = {}) {
     const base = {
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['Content-Type', 'Authorization']
+      // X-Area-Scope: the Murabi area switcher (validated in authenticate).
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Area-Scope']
     };
     // No origin (curl, mobile apps) or same-origin (Worker serves the SPA too)
     const sameOrigin = origin && req.header('Host') && origin.replace(/^https?:\/\//, '') === req.header('Host');

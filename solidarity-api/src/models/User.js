@@ -51,6 +51,16 @@ const userSchema = new mongoose.Schema({
       return this.role === 'district_admin';
     }
   },
+  // Areas a Murabi Admin manages: 1..MAX_MURABI_AREAS, all in `district`, one Murabi
+  // per area. Each entry = an area's anchor group + its name (scoping matches every
+  // group in the district with that name, like roleTag.roleDescription). `group` and
+  // roleTag point at the first entry so single-area code keeps working. Validated in
+  // routes/users.js (needs DB lookups); empty for every other account.
+  murabiAreas: [{
+    _id: false,
+    group: { type: mongoose.Schema.Types.ObjectId, ref: 'Group', required: true },
+    name: { type: String, trim: true, required: true, maxlength: 100 }
+  }],
   group: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Group',
@@ -151,6 +161,8 @@ userSchema.index({ phone: 1, role: 1, adminKind: 1 }, { unique: true });
 userSchema.index({ role: 1 });
 userSchema.index({ district: 1 });
 userSchema.index({ group: 1 });
+// "Who is the Murabi of area X?"
+userSchema.index({ 'murabiAreas.group': 1 });
 
 // Hash OTP before saving
 userSchema.pre('save', async function(next) {

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { MapPin, Plus, Edit, Trash2, Search, Check, ChevronsUpDown } from "lucide-react";
+import { Link } from "react-router-dom";
+import { MapPin, Plus, Edit, Trash2, Search, Check, ChevronsUpDown, Layers, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,8 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
   const [areaSearch, setAreaSearch] = useDebouncedParam(areaList, "q");
   const areaQuery = areaList.getParam("q").trim();
   const selectedDistrictFilter = districtLocked ? "" : areaList.getParam("district");
+  // "No Murabi": only the areas no active Murabi Admin holds
+  const noMurabiOnly = areaList.getParam("murabi") === "none";
   const [districtFilterOpen, setDistrictFilterOpen] = useState(false);
   const [showGroupDialog, setShowGroupDialog] = useState(false);
   const [groupDialogMode, setGroupDialogMode] = useState<"add" | "edit">("add");
@@ -52,7 +55,9 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
       page: areaList.page,
       limit: areaList.pageSize,
       ...(selectedDistrictFilter ? { district: selectedDistrictFilter } : {}),
-      ...(areaQuery ? { search: areaQuery } : {})
+      ...(areaQuery ? { search: areaQuery } : {}),
+      withMurabi: true,
+      ...(noMurabiOnly ? { murabi: "none" as const } : {}),
     },
     { keepPrevious: "page" }
   );
@@ -75,7 +80,7 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
 
   const clearAreaFilters = () => {
     setAreaSearch("");
-    areaList.setParams({ q: "", district: "" });
+    areaList.setParams({ q: "", district: "", murabi: "" });
   };
 
   const searchInput = (
@@ -124,6 +129,7 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
           </div>
         }
       >
+        <div className="space-y-2">
         {districtLocked ? (
           searchInput
         ) : (
@@ -182,6 +188,18 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
             {searchInput}
           </div>
         )}
+          <Button
+            type="button"
+            variant={noMurabiOnly ? "default" : "outline"}
+            size="sm"
+            aria-pressed={noMurabiOnly}
+            className="min-h-11 gap-1.5 sm:min-h-9"
+            onClick={() => areaList.setParam("murabi", noMurabiOnly ? "" : "none")}
+          >
+            <Layers className="size-4" />
+            No Murabi{noMurabiOnly && groupsResponse?.pagination ? ` (${groupTotal})` : ""}
+          </Button>
+        </div>
       </SectionCard>
 
       {groupsLoading ? (
@@ -197,7 +215,7 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
         <div className="rounded-2xl border border-border/60 bg-card p-8 text-center">
           <MapPin className="mx-auto mb-4 h-12 w-12 text-muted-foreground" />
           <p className="font-medium text-foreground">No areas found</p>
-          {areaQuery || selectedDistrictFilter ? (
+          {areaQuery || selectedDistrictFilter || noMurabiOnly ? (
             <>
               <p className="mt-1 text-sm text-muted-foreground">No areas match the current filters.</p>
               <Button variant="outline" className="mt-3" onClick={clearAreaFilters}>
@@ -226,6 +244,23 @@ const AreasPanel = ({ districts, districtLocked = false }: AreasPanelProps) => {
                           {!districtLocked && `${group.district?.name || "—"} · `}
                           Code: {group.code} · {group.statistics?.totalMembers || 0} Members
                         </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                          {group.murabi ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-teal-100 px-2 py-0.5 text-xs text-teal-800">
+                              <Layers className="size-3" aria-hidden />Murabi: {group.murabi.name}
+                            </span>
+                          ) : group.murabi === null ? (
+                            <>
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground">No Murabi</span>
+                              <Link
+                                to={`/state-admin/users?addMurabi=1&district=${group.district?._id ?? ""}&area=${group._id}`}
+                                className="inline-flex min-h-8 items-center gap-1 rounded-full px-1.5 text-xs font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              >
+                                <UserPlus className="size-3" aria-hidden />Assign Murabi
+                              </Link>
+                            </>
+                          ) : null}
+                        </div>
                       </div>
                     </div>
                     <div className="flex shrink-0 gap-1 sm:gap-2">

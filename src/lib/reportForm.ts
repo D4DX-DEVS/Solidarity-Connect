@@ -36,6 +36,8 @@ export interface ReportField {
   repeat?: boolean;
   /** Headings with repeat: what one entry is called ("Unit"). */
   itemLabel?: string;
+  /** Area form, yes/no: the question the one-click Mark answers (one per form). */
+  murabiMark?: boolean;
 }
 
 export interface FileAnswer {

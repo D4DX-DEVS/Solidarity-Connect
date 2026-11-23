@@ -38,13 +38,19 @@ const ROLE_LABELS = {
 };
 
 /**
- * Human label for an account. Murabi and Coordinator admins are the same thing
- * as Area Admin (identical permissions, one login) — everything area-level is
- * labelled "Area Admin"; adminKind is a legacy data field only.
+ * Human label for an account. Coordinator admins are the same thing as Area Admin
+ * (one login, one label). A Murabi Admin is its own login again: it can hold several
+ * areas and marks area reports instead of filling them.
  */
-export function accountLabel(role, _adminKind) {
+export function accountLabel(role, adminKind) {
+  if (role === 'group_admin' && adminKind === 'murabi') return 'Murabi Admin';
   return ROLE_LABELS[role] || role;
 }
+
+/** A Murabi's areas for the client: [{ group, name }] (empty for every other account). */
+export const murabiAreasOf = (user) => (user?.role === 'group_admin' && user.adminKind === 'murabi'
+  ? (user.murabiAreas || []).map((a) => ({ group: String(a.group?._id ?? a.group), name: a.name }))
+  : []);
 
 /** Bare 10 digits. Accepts +919895123456, 919895123456, 09895123456, 9895123456. */
 export function normalizePhone(phone) {
@@ -74,7 +80,8 @@ export function phoneVariants(phone) {
 }
 
 function scopeOf(doc) {
-  return [doc.district?.name, doc.group?.name].filter(Boolean).join(' • ') || null;
+  const areas = murabiAreasOf(doc).map((a) => a.name);
+  return [doc.district?.name, areas.length ? areas.join(', ') : doc.group?.name].filter(Boolean).join(' • ') || null;
 }
 
 /**
@@ -89,14 +96,14 @@ export async function listAccounts(phone) {
     .populate('group', 'name code')
     .lean();
 
-  // Murabi/Coordinator accounts are duplicates of the Area Admin login — same
-  // person, same permissions, same group. Show one card per (role, group):
-  // prefer the plain 'area' row, else the first found. Legacy rows stay in the
-  // DB but are no longer separately signable-in.
+  // Coordinator accounts are duplicates of the Area Admin login — same person,
+  // same permissions, same group. Show one card per (role, group): prefer the
+  // plain 'area' row, else the first found. A Murabi Admin always gets its own
+  // card — it holds its own area list and marks reports rather than filling them.
   const deduped = [];
   const areaSeen = new Map(); // "group id" -> index in deduped
   for (const user of users) {
-    if (user.role === 'group_admin') {
+    if (user.role === 'group_admin' && user.adminKind !== 'murabi') {
       const key = String(user.group?._id || user.group || '');
       const existingIdx = areaSeen.get(key);
       if (existingIdx !== undefined) {
@@ -455,6 +462,7 @@ export async function selectAccount(phone, accountId, accountType) {
       district: user.district,
       group: user.group,
       roleTag: user.roleTag,
+      murabiAreas: murabiAreasOf(user),
       permissions: user.permissions,
       lastLogin: user.lastLogin,
     },
@@ -466,6 +474,7 @@ export default {
   TEST_OTP,
   TEST_DOB,
   accountLabel,
+  murabiAreasOf,
   normalizePhone,
   isValidPhone,
   phoneVariants,

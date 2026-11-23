@@ -18,6 +18,7 @@ import { ConsolidatedBreakdown, ReportStatus, RowActions, type UnlockTarget } fr
 import { ReportTotals } from "./ReportTotals";
 import { ReportDetailDialog } from "./ReportDetailDialog";
 import { UnitBreakdown } from "./UnitBreakdown";
+import { MurabiAreaCards } from "./MurabiAreaCards";
 
 const YEARS_SHOWN = 3;
 
@@ -84,6 +85,8 @@ export function ConsolidatedTab({ month, onMonthChange, span, onSpanChange, isSt
   };
 
   const view = data?.viewer.view;
+  // A Murabi: each of their areas on its own card, never one combined total.
+  const perArea = view === "areas";
   // A state admin narrowed to one district sees that district's totals, without the state report.
   const narrowed = isStateAdmin && district !== "all";
   const ownArea = view === "area" ? data?.districts[0]?.areas[0] : undefined;
@@ -109,6 +112,7 @@ export function ConsolidatedTab({ month, onMonthChange, span, onSpanChange, isSt
         title={`Consolidated · ${yearly ? year : periodLabel(year, monthNumber)}`}
         description={yearly
           ? `${yearSpanLabel(year, data?.span === "year" ? data.months : 12)}: every monthly report added together.`
+          : perArea ? "Each of your areas on its own — they are not added together."
           : view === "area" ? "Your area's monthly report." : view === "district" ? "Numbers add up from your areas to the district." : "Numbers add up from areas to districts to the state."}
         action={
           <Button variant="outline" size="sm" className="min-h-11 gap-2 sm:min-h-9" disabled={!data} onClick={() => data && exportConsolidated(data, { includeState: !narrowed })}>
@@ -153,7 +157,10 @@ export function ConsolidatedTab({ month, onMonthChange, span, onSpanChange, isSt
         <ErrorState message={error} onRetry={load} />
       ) : data ? (
         <div className={loading ? "space-y-4 opacity-60 transition-opacity" : "space-y-4"} aria-busy={loading}>
-          {view !== "area" && data.span === "year" && data.counts.months ? (
+          {perArea ? (
+            <MurabiAreaCards data={data} onView={setDetailId} onUnlock={setUnlockTarget} />
+          ) : null}
+          {perArea ? null : view !== "area" && data.span === "year" && data.counts.months ? (
             <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
               <MetricCard title="District reports" value={`${data.counts.months.district.submitted}/${data.counts.months.district.total}`} icon={Building2} tone="primary" />
               <MetricCard title="Area reports" value={`${data.counts.months.area.submitted}/${data.counts.months.area.total}`} icon={MapPin} tone="success" />
@@ -175,7 +182,7 @@ export function ConsolidatedTab({ month, onMonthChange, span, onSpanChange, isSt
             </div>
           ) : null}
 
-          <SectionCard
+          {perArea ? null : <SectionCard
             title={`${scopeName} total`}
             description={ownArea ? undefined : data.span === "year" ? "Added up from every month's submitted reports." : "Added up from submitted reports."}
             action={ownArea ? (
@@ -192,9 +199,9 @@ export function ConsolidatedTab({ month, onMonthChange, span, onSpanChange, isSt
                 "state-0": <RowActions data={data} level="state" report={data.state} name="State report" onView={setDetailId} onUnlock={setUnlockTarget} />,
               } : undefined}
             />
-          </SectionCard>
+          </SectionCard>}
 
-          {view !== "area" ? (
+          {view !== "area" && !perArea ? (
             <SectionCard title="By district and area" description="Open a district to see its own report and every area's.">
               <ConsolidatedBreakdown data={data} onView={setDetailId} onUnlock={setUnlockTarget} />
             </SectionCard>

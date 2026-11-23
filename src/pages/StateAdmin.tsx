@@ -10,7 +10,7 @@ import {
   DashboardToolbar, KpiSparkCard, MembersByUnitCard, MembershipTrendCard, MemberStatusCard, QueueTrendLayout,
   RecentActivityCard,
 } from "@/components/dashboard/DashboardWidgets";
-import { meetingItems, reportItems, requestItem, transferItem, uncoveredAreasItem } from "@/components/dashboard/actionItems";
+import { meetingItems, reportItems, requestItem, transferItem, uncoveredAreasItem, uncoveredMurabiItem } from "@/components/dashboard/actionItems";
 import { adminsDetail, formatNumber, percent } from "@/components/dashboard/chartTheme";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -48,6 +48,7 @@ const StateAdmin = () => {
     ...requestItem(summary),
     ...reportItems(overview, scrollToScorecard),
     ...uncoveredAreasItem(overview, "/state-admin/users"),
+    ...uncoveredMurabiItem(overview, "/state-admin/master-data?tab=areas&areas_murabi=none"),
     ...meetingItems(summary, "/admin/meetings-view"),
   ];
 

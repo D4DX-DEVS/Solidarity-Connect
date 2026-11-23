@@ -126,6 +126,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           district: userData.district,
           group: userData.group,
           roleTag: userData.roleTag,
+          murabiAreas: userData.murabiAreas ?? [],
         };
         localStorage.setItem('userData', JSON.stringify(toCache));
 
@@ -189,6 +190,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       district: normalizedUserData.district,
       group: normalizedUserData.group,
       roleTag: normalizedUserData.roleTag,
+      murabiAreas: normalizedUserData.murabiAreas ?? [],
     };
     localStorage.setItem('userData', JSON.stringify(toCache));
     setToken(tokenValue);

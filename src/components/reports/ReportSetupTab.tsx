@@ -142,9 +142,13 @@ export function ReportSetupTab() {
   const saveField = (field: ReportField) => {
     if (!draft) return;
     const exists = draft.fields.some(f => f.id === field.id);
-    if (exists) setFields(draft.fields.map(f => (f.id === field.id ? field : f)));
+    // Only one Mark question: flagging this one un-flags the others.
+    const others = field.murabiMark
+      ? draft.fields.map(f => (f.id !== field.id && f.murabiMark ? { ...f, murabiMark: undefined } : f))
+      : draft.fields;
+    if (exists) setFields(others.map(f => (f.id === field.id ? field : f)));
     // A new question takes the counter's id; ids are never handed out twice.
-    else setFields([...draft.fields, field], { nextFieldId: Math.max(draft.nextFieldId, field.id + 1) });
+    else setFields([...others, field], { nextFieldId: Math.max(draft.nextFieldId, field.id + 1) });
     setEditing(null);
   };
 
@@ -293,7 +297,7 @@ export function ReportSetupTab() {
         </Button>
       </div>
 
-      <FieldEditorDialog field={editing} earlierFields={earlierFields} onSave={saveField} onClose={() => setEditing(null)} />
+      <FieldEditorDialog field={editing} earlierFields={earlierFields} onSave={saveField} onClose={() => setEditing(null)} allowMark={level === "area"} />
 
       <ConfirmDialog
         open={confirmPublish}

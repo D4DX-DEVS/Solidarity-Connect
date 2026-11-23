@@ -148,6 +148,7 @@ router.get('/me', authenticate, async (req, res) => {
         district: user.district,
         group: user.group,
         roleTag: user.roleTag,
+        murabiAreas: loginService.murabiAreasOf(user),
         permissions: user.permissions,
         lastLogin: user.lastLogin,
         isActive: user.isActive
@@ -460,6 +461,7 @@ router.post('/switch-role', [
           district: targetUser.district,
           group: targetUser.group,
           roleTag: targetUser.roleTag,
+          murabiAreas: loginService.murabiAreasOf(targetUser),
           permissions: targetUser.permissions,
           lastLogin: targetUser.lastLogin
         }

@@ -15,6 +15,8 @@ export interface Group {
     phone: string;
     email: string;
   };
+  /** Areas panel (withMurabi): the active Murabi Admin holding this area, or null. */
+  murabi?: { _id: string; name: string } | null;
   statistics: {
     totalMembers: number;
     activeMembers: number;
@@ -51,6 +53,10 @@ export interface GroupFilters {
   district?: string;
   isActive?: boolean;
   search?: string;
+  /** Attach each area's Murabi Admin (state / district admins). */
+  withMurabi?: boolean;
+  /** "none": only areas no active Murabi Admin holds. */
+  murabi?: "none";
 }
 
 export const groupsApi = {

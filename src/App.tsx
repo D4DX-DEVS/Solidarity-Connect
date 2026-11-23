@@ -42,6 +42,7 @@ import RoleManagement from "./pages/RoleManagement";
 import Leaders from "./pages/Leaders";
 import OrgFiles from "./pages/OrgFiles";
 import NotFound from "./pages/NotFound";
+import { useAreaScope } from "./lib/areaScope";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -70,10 +71,12 @@ const AppLayout = () => {
   // A different account gets a freshly mounted page, so no page state or query
   // observer carries over from the previous account
   const { user } = useAuth();
+  // Same for a Murabi switching area: the page remounts and refetches for that area.
+  const area = useAreaScope();
   return (
     <>
       <AppSidebar />
-      <Outlet key={user?.id} />
+      <Outlet key={`${user?.id}:${area ?? "all"}`} />
       <BottomNav />
     </>
   );
@@ -126,7 +129,8 @@ const App = () => (
             <Route path="/requests" element={<ProtectedRoute><Requests /></ProtectedRoute>} />
             <Route path="/notifications" element={<ProtectedRoute><Notifications /></ProtectedRoute>} />
             <Route path="/member-dashboard" element={<ProtectedRoute requiredRoles={['member']}><MemberDashboard /></ProtectedRoute>} />
-            <Route path="/state-admin/users" element={<ProtectedRoute requiredRoles={['state_admin']}><UserManagement /></ProtectedRoute>} />
+            {/* District admins: the Murabi Admins of their own district only */}
+            <Route path="/state-admin/users" element={<ProtectedRoute requiredRoles={['state_admin', 'district_admin']}><UserManagement /></ProtectedRoute>} />
             <Route path="/role-management" element={<ProtectedRoute requiredRoles={['state_admin', 'district_admin', 'group_admin']}><RoleManagement /></ProtectedRoute>} />
             <Route path="/leaders" element={<ProtectedRoute><Leaders /></ProtectedRoute>} />
             {/* ponytail: announcements are a tab on the merged alerts page */}

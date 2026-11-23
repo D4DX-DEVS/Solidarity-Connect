@@ -1,6 +1,7 @@
 import { useAuth } from "@/contexts/AuthContext";
 import { getRoleLabel } from "@/lib/adminKinds";
 import { NotificationBell } from "@/components/NotificationBell";
+import { AreaSwitcher } from "@/components/app/AreaSwitcher";
 
 interface HeaderWithLogoutProps {
   icon?: React.ReactNode;
@@ -17,6 +18,7 @@ const HeaderWithLogout = ({ title, subtitle, leftAction, showTitleOnMobile = fal
   const { userRole, user } = useAuth();
 
   return (
+    <>
     <header className={`sticky top-0 z-40 rounded-b-2xl border-b-2 border-primary bg-card text-foreground shadow-md ${showTitleOnMobile ? "" : "max-lg:hidden"}`}>
       <div className="flex h-16 items-center gap-3 px-4 sm:px-6 lg:px-8">
         {leftAction && <div>{leftAction}</div>}
@@ -34,6 +36,9 @@ const HeaderWithLogout = ({ title, subtitle, leftAction, showTitleOnMobile = fal
         {showTitleOnMobile && userRole !== "member" && <NotificationBell />}
       </div>
     </header>
+    {/* Murabi area switcher: below the header so phones (header hidden) see it too */}
+    <AreaSwitcher className="px-4 pt-3 sm:px-6 lg:px-8" />
+    </>
   );
 };
 

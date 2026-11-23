@@ -11,6 +11,8 @@ import { confirmAction } from "@/lib/confirm";
 import { cn } from "@/lib/utils";
 import { ReportFormView } from "./ReportFormView";
 import { ReportHistory } from "./ReportHistory";
+import { AreaChips, MarkPanel, type AreaMonthStatus } from "./AreaMark";
+import { useMurabiAreaScope } from "@/hooks/useMurabiAreaScope";
 import {
   LEVEL_LABELS, MONTH_NAMES, answersForSubmit, errorKey, formatDate, formatDateTime, fromMonthValue,
   periodLabel, toMonthValue, validateReport, withEntries, type Answers, type ReportErrors,
@@ -32,6 +34,10 @@ export function MyReportTab({ month, onMonthChange }: { month: string; onMonthCh
   const [saving, setSaving] = useState(false);
   // A submitted report opens read-only; Edit (confirmed) unlocks it until it is saved or cancelled
   const [editing, setEditing] = useState(false);
+  // A Murabi has one report per area: which one is shown (starts on the area switcher's pick)
+  const { selected: switcherArea } = useMurabiAreaScope();
+  const [area, setArea] = useState<string | null>(switcherArea);
+  const [areaStatus, setAreaStatus] = useState<Record<string, AreaMonthStatus>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -40,18 +46,39 @@ export function MyReportTab({ month, onMonthChange }: { month: string; onMonthCh
     setEditing(false);
     try {
       const [mine, months] = await Promise.all([
-        monthlyReportService.getMine(year, monthNumber),
-        monthlyReportService.getStatus(year),
+        monthlyReportService.getMine(year, monthNumber, area),
+        monthlyReportService.getStatus(year, area),
       ]);
       setData(mine);
       setStatus(months);
       setAnswers(startingAnswers(mine));
+      // Several areas: each one's submitted / marked state for the chips (best effort)
+      if ((mine.areas?.length ?? 0) > 1) {
+        monthlyReportService.getConsolidated(year, monthNumber)
+          .then((tree) => setAreaStatus(Object.fromEntries(tree.districts.flatMap((d) => d.areas).map((a) => [
+            a.id, { submitted: a.report.submitted, marked: Boolean(a.report.mark?.value) },
+          ]))))
+          .catch(() => setAreaStatus({}));
+      }
     } catch (error) {
       setLoadError(error instanceof Error ? error.message : "Could not load the report");
     } finally {
       setLoading(false);
     }
-  }, [year, monthNumber]);
+  }, [year, monthNumber, area]);
+
+  const mark = async (value: boolean) => {
+    if (!data) return;
+    try {
+      const report = await monthlyReportService.mark({ area: data.area, year, month: monthNumber, value });
+      setData({ ...data, report });
+      if (data.area) setAreaStatus(prev => ({ ...prev, [data.area as string]: { submitted: Boolean(report.submitted), marked: value } }));
+      toast({ title: value ? "Marked" : "Mark removed", description: `${data.scopeLabel} · ${periodLabel(year, monthNumber)}` });
+    } catch (error) {
+      toast({ title: "Not saved", description: error instanceof Error ? error.message : "Could not save the mark", variant: "destructive" });
+      if ((error as ReportApiError).status === 409) load();
+    }
+  };
 
   useEffect(() => { load(); }, [load]);
 
@@ -120,7 +147,7 @@ export function MyReportTab({ month, onMonthChange }: { month: string; onMonthCh
     setSaving(true);
     try {
       const report = await monthlyReportService.saveMine(
-        year, monthNumber, answersForSubmit(data.form.fields, answers), data.report?.submitted ? data.report.updatedAt : undefined,
+        year, monthNumber, answersForSubmit(data.form.fields, answers), data.report?.submitted ? data.report.updatedAt : undefined, data.area,
       );
       setData({ ...data, report });
       setAnswers(startingAnswers({ ...data, report }));
@@ -173,10 +200,19 @@ export function MyReportTab({ month, onMonthChange }: { month: string; onMonthCh
     <div className="space-y-4">
       <SectionCard
         title={data ? `${data.scopeLabel} · ${LEVEL_LABELS[data.level]} report` : "My report"}
-        description="One shared report per month. Any admin of your scope can fill or update it."
+        description={(data?.areas?.length ?? 0) > 1
+          ? "One report per area each month. The Area Admin fills it; you mark it."
+          : data?.canMark && !data.canFill
+            ? "One report per month. The Area Admin fills it; you mark it."
+            : "One shared report per month. Any admin of your scope can fill or update it."}
         action={<MonthPicker value={month} onChange={onMonthChange} className="w-40" />}
       >
-        {monthStrip}
+        <div className="space-y-3">
+          {data?.areas && data.areas.length > 1 ? (
+            <AreaChips areas={data.areas} selected={data.area ?? null} onSelect={setArea} status={areaStatus} />
+          ) : null}
+          {monthStrip}
+        </div>
       </SectionCard>
 
       {loading ? (
@@ -199,6 +235,17 @@ export function MyReportTab({ month, onMonthChange }: { month: string; onMonthCh
         >
           <div className="space-y-5">
             <StatusLine data={data} editing={editing} onEdit={startEditing} />
+
+            {data.level === "area" ? (
+              <MarkPanel
+                areaName={data.scopeLabel}
+                periodLabel={periodLabel(year, monthNumber)}
+                mark={data.report?.mark}
+                canMark={Boolean(data.canMark)}
+                question={data.markQuestion}
+                onMark={mark}
+              />
+            ) : null}
 
             {data.canEdit && data.report?.submitted && !editing ? (
               <ReportFormView fields={data.form.fields} answers={data.report.answers} />

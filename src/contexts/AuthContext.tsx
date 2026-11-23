@@ -3,6 +3,12 @@ import type { AdminKind } from "@/lib/adminKinds";
 
 export type UserRole = "state_admin" | "district_admin" | "group_admin" | "member";
 
+/** One area of a Murabi Admin: its anchor group id + the area name. */
+export interface MurabiArea {
+  group: string;
+  name: string;
+}
+
 export interface User {
   id: string;
   name: string;
@@ -26,6 +32,8 @@ export interface User {
     type: "state" | "district" | "area" | "unit" | "murabi" | "coordinator";
     name?: string;
   };
+  // A Murabi Admin's areas (1–6, one district); empty for every other account.
+  murabiAreas?: MurabiArea[];
   permissions: string[];
   isActive: boolean;
 }
@@ -42,6 +50,7 @@ export interface CachedUser {
   // Area-level admins are told apart by roleTag.type — keep it so offline restore
   // doesn't treat them as unit admins.
   roleTag?: User["roleTag"];
+  murabiAreas?: MurabiArea[];
 }
 
 /** One selectable account on the signed-in phone number. Mirrors the API shape. */
