@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronRight, Loader2, LogOut, Repeat } from "lucide-react";
+import { ChevronRight, Loader2, LogOut, Repeat, type LucideIcon } from "lucide-react";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { useAuth } from "@/contexts/AuthContext";
 import { getRoleDisplay, getRoleLabel } from "@/lib/adminKinds";
@@ -8,25 +8,46 @@ import { useAccountSwitch } from "@/hooks/useAccountSwitch";
 import { PoweredByLine } from "@/components/shared/PoweredBy";
 import { cn } from "@/lib/utils";
 
+export interface MoreSheetItem {
+  key: string;
+  label: string;
+  icon: LucideIcon;
+  onSelect: () => void;
+  active?: boolean;
+  badge?: number;
+}
+
 interface MobileMoreSheetProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onLogout: () => void;
+  /** Override the route-based page tiles (member dashboard uses in-page views). */
+  items?: MoreSheetItem[];
+  /** Extra line under the name, e.g. area · district. */
+  subtitle?: string;
 }
 
 /** Mobile "More" bottom sheet: profile, tile grid of extra pages, account switch, logout. */
-function MobileMoreSheet({ open, onOpenChange, onLogout }: MobileMoreSheetProps) {
+function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, subtitle }: MobileMoreSheetProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, userRole } = useAuth();
   const { others, switchingId, handleSwitch } = useAccountSwitch();
-  const items = getMoreNavItems(userRole);
+  const items: MoreSheetItem[] =
+    customItems ??
+    getMoreNavItems(userRole).map((item) => ({
+      key: item.path,
+      label: item.label,
+      icon: item.icon,
+      onSelect: () => navigate(item.path),
+      active: location.pathname === item.path,
+    }));
   const roleLabel = userRole ? getRoleLabel(userRole, user?.adminKind) : "";
   const name = user?.name || roleLabel;
 
-  const go = (path: string) => {
+  const pick = (item: MoreSheetItem) => {
     onOpenChange(false);
-    navigate(path);
+    item.onSelect();
   };
 
   return (
@@ -44,6 +65,7 @@ function MobileMoreSheet({ open, onOpenChange, onLogout }: MobileMoreSheetProps)
                 <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">{roleLabel}</span>
                 {user?.phone && <span className="truncate">{user.phone}</span>}
               </DrawerDescription>
+              {subtitle && <p className="mt-1 truncate text-xs text-muted-foreground">{subtitle}</p>}
             </div>
           </div>
 
@@ -51,12 +73,12 @@ function MobileMoreSheet({ open, onOpenChange, onLogout }: MobileMoreSheetProps)
           {items.length > 0 && (
             <div className="mt-4 grid grid-cols-3 gap-2">
               {items.map((item) => {
-                const active = location.pathname === item.path;
+                const active = Boolean(item.active);
                 return (
                   <button
-                    key={item.path}
+                    key={item.key}
                     type="button"
-                    onClick={() => go(item.path)}
+                    onClick={() => pick(item)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
                       "flex min-h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl border px-1.5 py-3 text-center transition-all active:scale-[0.97]",
@@ -68,11 +90,16 @@ function MobileMoreSheet({ open, onOpenChange, onLogout }: MobileMoreSheetProps)
                   >
                     <span
                       className={cn(
-                        "flex h-9 w-9 items-center justify-center rounded-xl",
+                        "relative flex h-9 w-9 items-center justify-center rounded-xl",
                         active ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
                       )}
                     >
                       <item.icon className="h-[18px] w-[18px]" />
+                      {item.badge ? (
+                        <span className="absolute -right-1.5 -top-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground ring-2 ring-card">
+                          {item.badge > 99 ? "99+" : item.badge}
+                        </span>
+                      ) : null}
                     </span>
                     <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight">{item.label}</span>
                   </button>

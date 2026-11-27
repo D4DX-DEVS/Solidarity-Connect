@@ -13,14 +13,8 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import LogoutConfirmDialog from "@/components/LogoutConfirmDialog";
+import MobileMoreSheet from "@/components/MobileMoreSheet";
 import { PageHero, PageShell, SectionCard } from "@/components/app/AppShell";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/contexts/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { memberAuthAPI } from "@/utils/api";
@@ -29,7 +23,6 @@ import { MemberCardPanel } from "@/components/member-card/MemberCardPanel";
 import { downloadFile } from "@/utils/downloadFile";
 import { useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { getHomeRouteByRole } from "@/lib/roleRoutes";
 import { FEATURES } from "@/lib/features";
 import { confirmAction } from "@/lib/confirm";
 import { undoableDelete, type UndoHandle } from "@/lib/undoDelete";
@@ -68,8 +61,7 @@ import {
   Download,
   Search,
   Link2,
-  LogOut,
-  Menu,
+  Grip,
   IdCard,
 } from "lucide-react";
 
@@ -229,10 +221,11 @@ const MemberDashboard = () => {
     skills: ""
   });
 
-  const { token, logout, availableAccounts, switchAccount } = useAuth();
+  const { token, logout } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [baithulPayments, setBaithulPayments] = useState<BaithulPayment[]>([]);
   const [baithulLoading, setBaithulLoading] = useState(false);
   const [baithulFetched, setBaithulFetched] = useState(false);
@@ -1212,72 +1205,18 @@ const MemberDashboard = () => {
                 </button>
               );
             })}
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button className="flex h-full flex-col items-center justify-center rounded-xl px-1 text-muted-foreground transition-colors hover:bg-muted/70 hover:text-foreground data-[state=open]:bg-primary/10 data-[state=open]:text-primary">
-                  <Menu className="h-5 w-5" />
-                  <span className="mt-1 text-[10px] font-semibold tracking-wide">More</span>
-                </button>
-              </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" side="top" sideOffset={12} className="glass w-64 rounded-xl border-border/50 p-1.5 shadow-2xl">
-                  <div className="px-3 py-2.5 mb-1 bg-secondary/50 rounded-xl">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Logged in as</p>
-                    <p className="text-sm font-bold text-foreground mt-0.5">{profile.profile.name}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{profile.profile.phone}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {profile.profile.group.name === profile.profile.district.name
-                        ? profile.profile.district.name
-                        : `${profile.profile.group.name} · ${profile.profile.district.name}`}
-                    </p>
-                  </div>
-                  {availableAccounts.filter((account) => account.type !== "member").length > 0 && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <div className="px-3 pt-1.5 pb-0.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        Switch account
-                      </div>
-                      {/* Account-based: Area/Murabi/Coordinator admin share role 'group_admin',
-                          so a role-name list would collapse them into one entry. */}
-                      {availableAccounts.filter((account) => account.type !== "member").map((account) => (
-                        <DropdownMenuItem
-                          key={account.id}
-                          onClick={async () => {
-                            try {
-                              await switchAccount(account);
-                              navigate(getHomeRouteByRole(account.role));
-                            } catch {
-                              toast({ title: "Switch failed", description: "Could not switch account.", variant: "destructive" });
-                            }
-                          }}
-                        >
-                          <Link2 className="mr-2 h-4 w-4" />
-                          {account.label}
-                        </DropdownMenuItem>
-                      ))}
-                    </>
-                  )}
-                  <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => setActiveView("notifications")}>
-                  <Bell className="mr-2 h-4 w-4" />Notifications
-                  {unreadNotificationCount > 0 && (
-                    <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground">
-                      {unreadNotificationCount}
-                    </span>
-                  )}
-                </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setActiveView("profile")}>
-                    <User className="mr-2 h-4 w-4" />My Profile
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setActiveView("card")}>
-                    <IdCard className="mr-2 h-4 w-4" />Member Card
-                  </DropdownMenuItem>
-                  {/* ponytail: Leaders removed — it's a tab in the bottom bar already */}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => setShowLogoutConfirm(true)} className="text-destructive">
-                    <LogOut className="mr-2 h-4 w-4" />Logout
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-            </DropdownMenu>
+            <button
+              type="button"
+              onClick={() => setMoreOpen(true)}
+              aria-haspopup="dialog"
+              aria-expanded={moreOpen}
+              className={`flex h-full flex-col items-center justify-center rounded-xl px-1 transition-colors ${
+                moreOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+              }`}
+            >
+              <Grip className={`h-5 w-5 transition-transform duration-300 ${moreOpen ? "rotate-45 scale-110" : ""}`} />
+              <span className="mt-1 text-[10px] font-semibold tracking-wide">More</span>
+            </button>
           </div>
         </nav>
       </div>
@@ -1356,6 +1295,21 @@ const MemberDashboard = () => {
       </DialogContent>
     </Dialog>
 
+    <MobileMoreSheet
+      open={moreOpen}
+      onOpenChange={setMoreOpen}
+      onLogout={() => setShowLogoutConfirm(true)}
+      subtitle={
+        profile.profile.group.name === profile.profile.district.name
+          ? profile.profile.district.name
+          : `${profile.profile.group.name} · ${profile.profile.district.name}`
+      }
+      items={[
+        { key: "notifications", label: "Notifications", icon: Bell, onSelect: () => setActiveView("notifications"), active: activeView === "notifications", badge: unreadNotificationCount },
+        { key: "profile", label: "My Profile", icon: User, onSelect: () => setActiveView("profile"), active: activeView === "profile" },
+        { key: "card", label: "Member Card", icon: IdCard, onSelect: () => setActiveView("card"), active: activeView === "card" },
+      ]}
+    />
     <LogoutConfirmDialog
       open={showLogoutConfirm}
       onOpenChange={setShowLogoutConfirm}
