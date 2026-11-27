@@ -26,19 +26,78 @@
     <meta name="msapplication-TileImage" content="/icon-192.png?v=2" />
 
     <!-- Primary meta -->
-    <title>SOLIDARITY - Members Management System</title>
-    <meta name="description" content="Comprehensive members management system for SOLIDARITY Youth Movement Kerala with multi-level administration" />
-    <meta name="author" content="SOLIDARITY" />
+    <title>Solidarity Connect | Member Portal of Solidarity Youth Movement Kerala</title>
+    <meta name="description" content="Solidarity Connect is the official member portal of Solidarity Youth Movement Kerala. Members and leaders sign in with their mobile number and date of birth." />
+    <meta name="author" content="Solidarity Youth Movement Kerala" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link rel="canonical" href="https://solidarityym.com/login" />
 
     <!-- Open Graph -->
-    <meta property="og:title" content="SOLIDARITY - Members Management System" />
-    <meta property="og:description" content="Comprehensive members management system for SOLIDARITY Youth Movement Kerala" />
+    <meta property="og:site_name" content="Solidarity Connect" />
+    <meta property="og:title" content="Solidarity Connect | Member Portal of Solidarity Youth Movement Kerala" />
+    <meta property="og:description" content="The official member portal of Solidarity Youth Movement Kerala. Sign in with your mobile number and date of birth." />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/logo.jpg" />
+    <meta property="og:url" content="https://solidarityym.com/login" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:image" content="https://solidarityym.com/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Solidarity Connect logo" />
 
-    <!-- Twitter -->
+    <!-- Twitter / X -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image" content="/logo.jpg" />
+    <meta name="twitter:title" content="Solidarity Connect | Member Portal of Solidarity Youth Movement Kerala" />
+    <meta name="twitter:description" content="The official member portal of Solidarity Youth Movement Kerala." />
+    <meta name="twitter:image" content="https://solidarityym.com/og-image.jpg" />
+    <meta name="twitter:image:alt" content="Solidarity Connect logo" />
+
+    <!-- Structured data: who runs the portal and what it is -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://solidarityym.org/#organization",
+            "name": "Solidarity Youth Movement Kerala",
+            "alternateName": ["Solidarity", "Solidarity Youth Movement"],
+            "url": "https://solidarityym.org/",
+            "logo": "https://solidarityym.com/logo.png",
+            "email": "solidarityym@gmail.com",
+            "address": {
+              "@type": "PostalAddress",
+              "streetAddress": "P.B. No. 833, Hira Centre, Mavoor Road",
+              "addressLocality": "Kozhikode",
+              "addressRegion": "Kerala",
+              "addressCountry": "IN"
+            },
+            "sameAs": ["https://solidarityym.org/"]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://solidarityym.com/#website",
+            "name": "Solidarity Connect",
+            "url": "https://solidarityym.com/",
+            "inLanguage": "en-IN",
+            "publisher": { "@id": "https://solidarityym.org/#organization" }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://solidarityym.com/#app",
+            "name": "Solidarity Connect",
+            "url": "https://solidarityym.com/login",
+            "description": "Member portal of Solidarity Youth Movement Kerala for members and their state, district and area leaders: member profiles, member cards, monthly reports and the member directory.",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Any (web browser; installable on Android and iOS)",
+            "isAccessibleForFree": true,
+            "inLanguage": ["en-IN", "ml"],
+            "image": "https://solidarityym.com/og-image.jpg",
+            "publisher": { "@id": "https://solidarityym.org/#organization" },
+            "isPartOf": { "@id": "https://solidarityym.com/#website" }
+          }
+        ]
+      }
+    </script>
 
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -47,7 +106,18 @@
   </head>
 
   <body>
-    <div id="root"></div>
+    <!-- Shown until the app starts (and to crawlers that do not run JavaScript); React replaces it -->
+    <div id="root">
+      <main style="min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#44403c;background:#fff">
+        <img src="/logo-icon.png" alt="Solidarity Connect" width="72" height="72" style="border-radius:18px" />
+        <h1 style="margin:0;font-size:20px;font-weight:600;color:#1c1917">Solidarity Connect</h1>
+        <p style="margin:0;max-width:30rem;font-size:14px;line-height:1.5">
+          The official member portal of Solidarity Youth Movement Kerala. Members and leaders
+          <a href="/login" style="color:#dc2626">sign in</a> with their mobile number and date of birth.
+          <a href="/about/" style="color:#dc2626">About the portal</a>.
+        </p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

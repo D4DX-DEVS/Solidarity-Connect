@@ -528,6 +528,13 @@ const Login = () => {
                 <span>Secure sign-in · wrong tries lock the number</span>
               </div>
             </div>
+
+            {/* Static page (public/about), so a plain link rather than the SPA router */}
+            <p className="pt-6 text-center text-xs text-stone-400">
+              <a href="/about/" className="underline-offset-4 hover:text-stone-600 hover:underline">
+                About Solidarity Connect
+              </a>
+            </p>
           </div>
         </div>
       </main>

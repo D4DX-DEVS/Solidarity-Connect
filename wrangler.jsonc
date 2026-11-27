@@ -43,7 +43,10 @@
     { "name": "AUTH_LIMITER", "namespace_id": "47202", "simple": { "limit": 30, "period": 60 } }
   ],
   "vars": {
-    "NODE_ENV": "production"
+    "NODE_ENV": "production",
+    // CORS allow-list (solidarity-api/src/app.js). solidarityym.com reaches the Worker
+    // with Host = the workers.dev name, so the same-origin check alone rejects it.
+    "FRONTEND_URL": "https://solidarityym.com,https://www.solidarityym.com"
   },
   "observability": {
     "enabled": true

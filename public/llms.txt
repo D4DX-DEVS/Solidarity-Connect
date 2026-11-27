@@ -1,0 +1,23 @@
+# Solidarity Connect
+
+> Solidarity Connect (https://solidarityym.com) is the official member portal of Solidarity Youth Movement Kerala, a youth organisation in Kerala, India. Members and their state, district and area leaders sign in with their registered mobile number and date of birth. Everything after sign-in is private to members.
+
+The organisation's main website is https://solidarityym.org. Contact: solidarityym@gmail.com, P.B. No. 833, Hira Centre, Mavoor Road, Kozhikode, Kerala.
+
+## Public pages
+
+- [Sign in](https://solidarityym.com/login): mobile number and date of birth sign-in for members and leaders
+- [About the portal](https://solidarityym.com/about/): who can use Solidarity Connect, how sign-in works, and what members and leaders can do
+
+## Key facts
+
+- Who can sign in: registered members of Solidarity Youth Movement Kerala whose membership is active (including members living abroad), and office bearers at state, district and area level.
+- How to sign in: enter the mobile number on the member profile, then the date of birth as DD/MM/YYYY. There is no password.
+- Too many wrong tries: after 5 wrong dates of birth the number is locked for 15 minutes.
+- Members can: view their profile, update their photo, download their membership card (image or PDF, standard ID card size 85.6 x 54 mm), see their area's monthly report totals, and browse the member directory.
+- Leaders can: view the members in their area or district, fill and review monthly reports, request or approve member transfers, and assign area and unit roles. Adding and editing member records is done by the state team.
+- Members cannot edit their own name, date of birth, district or area. They ask their area admin, who passes the correction on.
+
+## Not available
+
+- Member records, files and reports are not public and are not available to crawlers or AI tools.

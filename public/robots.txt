@@ -1,0 +1,28 @@
+# Solidarity Connect: member portal of Solidarity Youth Movement Kerala
+# Only the sign-in page and the About page are public. The API and stored
+# member files are never for search or AI indexes.
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /cdn/
+Disallow: /health
+
+# AI search and answer engines: same rules, listed so they are explicit
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /cdn/
+Disallow: /health
+
+Sitemap: https://solidarityym.com/sitemap.xml

@@ -31,9 +31,11 @@ export default defineConfig(({ mode }) => {
       registerType: "prompt",
       includeAssets: ["favicon.png", "logo-icon.png", "apple-touch-icon.png", "robots.txt"],
       manifest: {
-        name: "SOLIDARITY - Members Management",
+        name: "Solidarity Connect",
         short_name: "SOLIDARITY",
-        description: "Comprehensive members management system for SOLIDARITY Youth Movement Kerala",
+        description: "Official member portal of Solidarity Youth Movement Kerala",
+        id: "/",
+        lang: "en-IN",
         start_url: "/",
         scope: "/",
         display: "standalone",
@@ -147,7 +149,8 @@ export default defineConfig(({ mode }) => {
         navigateFallback: "/index.html",
         // Same-origin server paths: /cdn/* serves uploaded files (opened in iframes and
         // new tabs, which are navigations) — never answer those with the app shell.
-        navigateFallbackDenylist: [/^\/api\//, /^\/cdn\//, /^\/health$/],
+        // Real files, not SPA routes: the static About page and the crawler files
+        navigateFallbackDenylist: [/^\/api\//, /^\/cdn\//, /^\/health$/, /^\/about(\/|$)/, /^\/(robots\.txt|sitemap\.xml|llms\.txt)$/],
         cleanupOutdatedCaches: true,
       },
       devOptions: {
