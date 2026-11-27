@@ -1,26 +1,18 @@
 import { FEATURES } from "@/lib/features";
 import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { LayoutDashboard, Users, Calendar, Star, Menu, LogOut } from "lucide-react";
+import { LayoutDashboard, Users, Calendar, Star, Grip } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { getHomeRouteByRole } from "@/lib/roleRoutes";
-import { getRoleLabel } from "@/lib/adminKinds";
-import { MoreNavMenuItems } from "@/components/MoreNavMenuItems";
-import { RoleSwitchMenuItems } from "@/components/RoleSwitchMenuItems";
 import LogoutConfirmDialog from "@/components/LogoutConfirmDialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import MobileMoreSheet from "@/components/MobileMoreSheet";
 
 const BottomNav = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { userRole, user, logout } = useAuth();
+  const { userRole, logout } = useAuth();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const dashboardPath = getHomeRouteByRole(userRole);
   const isMeetingsAdmin = userRole === "state_admin" || userRole === "district_admin";
 
@@ -70,30 +62,19 @@ const BottomNav = () => {
               </button>
             );
           })}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button className="flex h-full flex-col items-center justify-center rounded-xl px-2 text-muted-foreground transition-all duration-300 ease-spring hover:bg-accent hover:text-foreground data-[state=open]:bg-primary/10 data-[state=open]:text-primary">
-                <Menu className="h-[22px] w-[22px]" />
-                <span className="mt-1 text-[10px] font-semibold tracking-wide">More</span>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" side="top" sideOffset={12} className="glass max-h-[70vh] w-64 overflow-y-auto rounded-xl border-border/50 p-1.5 shadow-2xl">
-              <div className="mb-1 rounded-xl bg-secondary/50 px-3 py-2.5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Logged in as</p>
-                <p className="mt-0.5 text-sm font-bold text-foreground">{user?.name || (userRole ? getRoleLabel(userRole, user?.adminKind) : "")}</p>
-                {user?.phone && <p className="mt-0.5 text-xs text-muted-foreground">{user.phone}</p>}
-              </div>
-              <RoleSwitchMenuItems />
-              <MoreNavMenuItems />
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setShowLogoutConfirm(true)} className="mt-1 cursor-pointer rounded-xl px-3 py-2.5 font-medium text-destructive focus:bg-destructive/10">
-                <LogOut className="mr-2 h-4 w-4" />
-                Logout
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
+            aria-expanded={moreOpen}
+            className={`flex h-full flex-col items-center justify-center rounded-xl px-2 transition-all duration-300 ease-spring ${moreOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}
+          >
+            <Grip className={`h-[22px] w-[22px] transition-transform duration-300 ${moreOpen ? "rotate-45 scale-110" : ""}`} />
+            <span className="mt-1 text-[10px] font-semibold tracking-wide">More</span>
+          </button>
         </div>
       </nav>
+      <MobileMoreSheet open={moreOpen} onOpenChange={setMoreOpen} onLogout={() => setShowLogoutConfirm(true)} />
       <LogoutConfirmDialog open={showLogoutConfirm} onOpenChange={setShowLogoutConfirm} onConfirm={handleLogout} />
     </div>
   );

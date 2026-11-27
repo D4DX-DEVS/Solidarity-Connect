@@ -7,22 +7,17 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import LogoutConfirmDialog from "@/components/LogoutConfirmDialog";
+import PoweredBy from "@/components/shared/PoweredBy";
 import { useAuth, type LoginAccount } from "@/contexts/AuthContext";
-import { getRoleLabel } from "@/lib/adminKinds";
 import { getHomeRouteByRole } from "@/lib/roleRoutes";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_COLLAPSED_KEY = "solidarity:sidebar-collapsed";
 
-// ponytail: labels live in lib/adminKinds — Area / Murabi / Coordinator Admin all
-// share role "group_admin", so a role-keyed map cannot tell them apart.
-const roleTitles = (role?: string | null, adminKind?: string | null) =>
-  role ? getRoleLabel(role, adminKind) : "";
 
 /** Desktop-only side navigation (lg+). Mobile keeps BottomNav + header menu. */
 function AppSidebar() {
@@ -183,63 +178,76 @@ function AppSidebar() {
         })}
       </nav>
 
-      <div className={cn("shrink-0 p-3", collapsed && "px-2")}>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={collapsed ? "Account menu" : undefined}
-              className={cn(
-                "flex items-center text-left transition-colors",
-                focusRing,
-                collapsed
-                  ? "mx-auto h-10 w-10 justify-center rounded-full hover:bg-sidebar-accent"
-                  : "w-full gap-3 rounded-2xl border border-sidebar-border bg-card p-2 shadow-sm hover:bg-sidebar-accent",
-              )}
-            >
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-sm font-bold text-sidebar-accent-foreground">
-                {(user?.name || "U").trim().charAt(0).toUpperCase()}
-              </div>
-              {!collapsed && (
-                <>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold">{user?.name || roleTitles(userRole, user?.adminKind)}</p>
-                    <p className="truncate text-xs text-sidebar-foreground/60">{roleTitles(userRole, user?.adminKind)}</p>
-                  </div>
-                  <ChevronsUpDown className="h-4 w-4 shrink-0 text-sidebar-foreground/50" />
-                </>
-              )}
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align={collapsed ? "center" : "start"} side="top" className="w-52 rounded-xl p-1.5">
-            {otherAccounts.length > 0 && (
-              <>
-                <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Switch account
-                </DropdownMenuLabel>
-                {otherAccounts.map((account) => (
-                  <DropdownMenuItem key={account.id} className="cursor-pointer rounded-lg" onClick={() => handleSwitchAccount(account)}>
-                    <Repeat className="mr-2 h-4 w-4" />
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate">{account.label}</span>
-                      {account.scope && (
-                        <span className="truncate text-xs font-normal text-muted-foreground">{account.scope}</span>
-                      )}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem
-              className="cursor-pointer rounded-lg text-destructive focus:bg-destructive/10"
-              onSelect={(e) => { e.preventDefault(); setShowLogoutConfirm(true); }}
-            >
-              <LogOut className="mr-2 h-4 w-4" />
-              Logout
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+      <div className={cn("shrink-0 space-y-1.5 p-3", collapsed && "px-2")}>
+        {/* No profile card here: the page header already shows name + role on every page.
+            Switch account and Logout stay visible buttons so Logout never hides in a menu. */}
+        {otherAccounts.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={collapsed ? "Switch account" : undefined}
+                className={cn(
+                  "flex items-center rounded-xl border border-sidebar-border bg-card text-sm font-medium text-sidebar-foreground shadow-sm transition-colors hover:bg-sidebar-accent",
+                  focusRing,
+                  collapsed ? "mx-auto h-10 w-10 justify-center" : "w-full gap-3 px-3 py-2.5",
+                )}
+              >
+                <Repeat className={cn("shrink-0 text-sidebar-primary/70", collapsed ? "h-5 w-5" : "h-4 w-4")} />
+                {!collapsed && (
+                  <>
+                    <span className="flex-1 truncate text-left">Switch account</span>
+                    <ChevronsUpDown className="h-4 w-4 shrink-0 text-sidebar-foreground/50" />
+                  </>
+                )}
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align={collapsed ? "center" : "start"} side="top" className="w-56 rounded-xl p-1.5">
+              <DropdownMenuLabel className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Switch to
+              </DropdownMenuLabel>
+              {otherAccounts.map((account) => (
+                <DropdownMenuItem key={account.id} className="cursor-pointer rounded-lg" onClick={() => handleSwitchAccount(account)}>
+                  <Repeat className="mr-2 h-4 w-4" />
+                  <span className="flex min-w-0 flex-col">
+                    <span className="truncate">{account.label}</span>
+                    {account.scope && (
+                      <span className="truncate text-xs font-normal text-muted-foreground">{account.scope}</span>
+                    )}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setShowLogoutConfirm(true)}
+          aria-label={collapsed ? "Logout" : undefined}
+          className={cn(
+            "flex items-center rounded-xl border border-destructive/40 bg-card text-sm font-semibold text-destructive shadow-sm transition-colors hover:bg-destructive/10",
+            focusRing,
+            collapsed ? "mx-auto h-10 w-10 justify-center" : "w-full justify-center gap-2 px-3 py-2.5",
+          )}
+        >
+          <LogOut className={cn("shrink-0", collapsed ? "h-5 w-5" : "h-4 w-4")} />
+          {!collapsed && <span>Logout</span>}
+        </button>
+
+        <div aria-hidden className="mx-1 !mt-3 h-px bg-sidebar-border" />
+        {collapsed ? (
+          <Tooltip delayDuration={200}>
+            <TooltipTrigger asChild>
+              <span className="block">
+                <PoweredBy compact />
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="right">Powered by D4DX Innovation LLP</TooltipContent>
+          </Tooltip>
+        ) : (
+          <PoweredBy />
+        )}
       </div>
 
       <LogoutConfirmDialog

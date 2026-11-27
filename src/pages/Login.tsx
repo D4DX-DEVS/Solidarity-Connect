@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   CalendarDays,
+  Globe,
   Check,
   ChevronRight,
   Loader2,
@@ -22,6 +24,7 @@ import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import PoweredBy, { PoweredByLine, SOLIDARITY_SITE_URL } from "@/components/shared/PoweredBy";
 import {
   Command,
   CommandEmpty,
@@ -289,11 +292,26 @@ const Login = () => {
           </ol>
         </div>
 
-        <div className="relative z-10 flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-5 py-4 backdrop-blur">
-          <ShieldCheck className="h-5 w-5 shrink-0 text-[#f0574f]" />
-          <p className="text-[13px] leading-relaxed text-stone-400">
-            Your date of birth must match your member profile. Too many wrong tries lock the number for a while.
-          </p>
+        <div className="relative z-10 space-y-3">
+          <div className="flex items-center gap-3 rounded-2xl border border-white/[0.08] bg-white/[0.04] px-5 py-4 backdrop-blur">
+            <ShieldCheck className="h-5 w-5 shrink-0 text-[#f0574f]" />
+            <p className="text-[13px] leading-relaxed text-stone-400">
+              Your date of birth must match your member profile. Too many wrong tries lock the number for a while.
+            </p>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <a
+              href={SOLIDARITY_SITE_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="group inline-flex items-center gap-2 rounded-xl px-1 py-1 text-[13px] font-semibold text-stone-300 transition-colors hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0574f]/40"
+            >
+              <Globe className="h-4 w-4 text-[#f0574f]" />
+              solidarityym.org
+              <ArrowUpRight className="h-3.5 w-3.5 transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
+            </a>
+            <PoweredBy tone="dark" className="w-auto" />
+          </div>
         </div>
       </aside>
 
@@ -530,12 +548,27 @@ const Login = () => {
             </div>
 
             {/* Static page (public/about), so a plain link rather than the SPA router */}
-            <p className="pt-6 text-center text-xs text-stone-400">
+            <p className="flex items-center justify-center gap-3 pt-6 text-center text-xs text-stone-400">
               <a href="/about/" className="underline-offset-4 hover:text-stone-600 hover:underline">
                 About Solidarity Connect
               </a>
+              <span aria-hidden className="h-3 w-px bg-stone-300" />
+              <a
+                href={SOLIDARITY_SITE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-stone-500 underline-offset-4 hover:text-primary hover:underline"
+              >
+                <Globe className="h-3 w-3" />
+                solidarityym.org
+              </a>
             </p>
           </div>
+        </div>
+
+        {/* Credit pinned to the bottom of the screen on mobile; desktop shows it in the brand panel */}
+        <div className="flex justify-center pb-[max(1rem,env(safe-area-inset-bottom))] lg:hidden">
+          <PoweredByLine />
         </div>
       </main>
     </div>

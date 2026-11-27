@@ -1,0 +1,149 @@
+import { useLocation, useNavigate } from "react-router-dom";
+import { ChevronRight, Loader2, LogOut, Repeat } from "lucide-react";
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
+import { useAuth } from "@/contexts/AuthContext";
+import { getRoleDisplay, getRoleLabel } from "@/lib/adminKinds";
+import { getMoreNavItems } from "@/lib/navSections";
+import { useAccountSwitch } from "@/hooks/useAccountSwitch";
+import { PoweredByLine } from "@/components/shared/PoweredBy";
+import { cn } from "@/lib/utils";
+
+interface MobileMoreSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onLogout: () => void;
+}
+
+/** Mobile "More" bottom sheet: profile, tile grid of extra pages, account switch, logout. */
+function MobileMoreSheet({ open, onOpenChange, onLogout }: MobileMoreSheetProps) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { user, userRole } = useAuth();
+  const { others, switchingId, handleSwitch } = useAccountSwitch();
+  const items = getMoreNavItems(userRole);
+  const roleLabel = userRole ? getRoleLabel(userRole, user?.adminKind) : "";
+  const name = user?.name || roleLabel;
+
+  const go = (path: string) => {
+    onOpenChange(false);
+    navigate(path);
+  };
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="max-h-[88dvh] rounded-t-[1.75rem] border-border/60 lg:hidden">
+        <div className="overflow-y-auto px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
+          {/* Profile */}
+          <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-3.5">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground shadow-sm shadow-primary/30">
+              {(name || "U").trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0 flex-1">
+              <DrawerTitle className="truncate text-base font-bold leading-tight">{name}</DrawerTitle>
+              <DrawerDescription className="mt-1 flex min-w-0 items-center gap-1.5 text-xs">
+                <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 font-semibold text-primary">{roleLabel}</span>
+                {user?.phone && <span className="truncate">{user.phone}</span>}
+              </DrawerDescription>
+            </div>
+          </div>
+
+          {/* Pages */}
+          {items.length > 0 && (
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {items.map((item) => {
+                const active = location.pathname === item.path;
+                return (
+                  <button
+                    key={item.path}
+                    type="button"
+                    onClick={() => go(item.path)}
+                    aria-current={active ? "page" : undefined}
+                    className={cn(
+                      "flex min-h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl border px-1.5 py-3 text-center transition-all active:scale-[0.97]",
+                      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
+                      active
+                        ? "border-primary/30 bg-primary/10 text-primary"
+                        : "border-border/60 bg-card text-foreground hover:border-primary/20 hover:bg-primary/5",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-9 w-9 items-center justify-center rounded-xl",
+                        active ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
+                      )}
+                    >
+                      <item.icon className="h-[18px] w-[18px]" />
+                    </span>
+                    <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Switch account */}
+          {others.length > 0 && (
+            <div className="mt-5">
+              <p className="mb-2 flex items-center gap-1.5 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <Repeat className="h-3.5 w-3.5" />
+                Switch account
+              </p>
+              <div className="divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/60 bg-card">
+                {others.map((account) => {
+                  const { icon: Icon } = getRoleDisplay(account.role, account.adminKind);
+                  const busy = switchingId === account.id;
+                  return (
+                    <button
+                      key={account.id}
+                      type="button"
+                      disabled={Boolean(switchingId)}
+                      onClick={async () => {
+                        await handleSwitch(account);
+                        onOpenChange(false);
+                      }}
+                      className="flex min-h-14 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-primary/5 focus-visible:bg-primary/5 focus-visible:outline-none disabled:opacity-60"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-secondary text-foreground/80">
+                        <Icon className="h-4 w-4" />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold">{account.label}</span>
+                        {account.scope && (
+                          <span className="block truncate text-xs text-muted-foreground">{account.scope}</span>
+                        )}
+                      </span>
+                      {busy ? (
+                        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-primary" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Logout + credit */}
+          <button
+            type="button"
+            onClick={() => {
+              onOpenChange(false);
+              onLogout();
+            }}
+            className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-destructive/20 bg-destructive/5 text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30"
+          >
+            <LogOut className="h-4 w-4" />
+            Logout
+          </button>
+
+          <div className="mt-3 flex justify-center">
+            <PoweredByLine />
+          </div>
+        </div>
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+export default MobileMoreSheet;
