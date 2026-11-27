@@ -9,6 +9,9 @@ import {
   ChevronRight,
   Loader2,
   LockKeyhole,
+  Mail,
+  MapPin,
+  Phone,
   ChevronsUpDown,
   ShieldCheck,
   Smartphone,
@@ -218,14 +221,6 @@ const Login = () => {
               backgroundSize: "44px 44px",
             }}
           />
-          {/* Oversized watermark numeral of the current step */}
-          <span
-            aria-hidden
-            className="absolute -bottom-16 -right-6 select-none text-[22rem] font-bold leading-none text-white/[0.035]"
-            style={serif}
-          >
-            {stepIndex + 1}
-          </span>
         </div>
 
         <div className="relative z-10 flex items-center gap-4">
@@ -299,6 +294,7 @@ const Login = () => {
               Your date of birth must match your member profile. Too many wrong tries lock the number for a while.
             </p>
           </div>
+          <ContactDetails tone="dark" />
           <div className="flex items-center justify-between gap-3">
             <a
               href={SOLIDARITY_SITE_URL}
@@ -545,6 +541,7 @@ const Login = () => {
                 <LockKeyhole className="h-3 w-3" />
                 <span>Secure sign-in · wrong tries lock the number</span>
               </div>
+              <ContactDetails tone="light" className="mt-6" />
             </div>
 
             {/* Static page (public/about), so a plain link rather than the SPA router */}
@@ -574,5 +571,37 @@ const Login = () => {
     </div>
   );
 };
+
+const CONTACT = {
+  address: "Solidarity Youth Movement, P.B# 833, Hira centre, Mavoor road, Kozhikode, Kerala",
+  email: "solidarityym@gmail.com",
+  phone: "+91 9847283651",
+} as const;
+
+/** Organisation address, email and phone, as listed on solidarityym.org. */
+function ContactDetails({ tone, className }: { tone: "dark" | "light"; className?: string }) {
+  const dark = tone === "dark";
+  const text = dark ? "text-stone-400" : "text-stone-500";
+  const link = dark ? "hover:text-white" : "hover:text-primary";
+  const icon = cn("mt-0.5 h-3.5 w-3.5 shrink-0", dark ? "text-[#f0574f]" : "text-stone-400");
+  return (
+    <address className={cn("space-y-1.5 px-1 text-[12.5px] not-italic leading-relaxed", text, className)}>
+      <p className="flex items-start gap-2">
+        <MapPin className={icon} />
+        <span>{CONTACT.address}</span>
+      </p>
+      <p className="flex flex-wrap gap-x-5 gap-y-1.5">
+        <a href={`mailto:${CONTACT.email}`} className={cn("inline-flex items-start gap-2 transition-colors", link)}>
+          <Mail className={icon} />
+          {CONTACT.email}
+        </a>
+        <a href={`tel:${CONTACT.phone.replace(/\s/g, "")}`} className={cn("inline-flex items-start gap-2 transition-colors", link)}>
+          <Phone className={icon} />
+          {CONTACT.phone}
+        </a>
+      </p>
+    </address>
+  );
+}
 
 export default Login;

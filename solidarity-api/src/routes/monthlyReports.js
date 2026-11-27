@@ -307,6 +307,18 @@ router.put('/mine', async (req, res) => {
     if (errors.length > 0) return fail(res, 400, errors[0].message, { errors });
 
     const now = new Date();
+    // Not marked yet and the Area Admin answered the Mark question "Yes" in the form: that
+    // counts as the mark, so a Murabi sees the area as marked and need not mark it again.
+    const formMarkField = scope.level === 'area' && !existing?.mark?.at ? markFieldOf(published.fields) : null;
+    const markFromForm = formMarkField && answers[`f${formMarkField.id}`] === 'yes'
+      ? (doc) => applyMark(doc, {
+        value: true,
+        userId: req.user._id,
+        kind: reportKindOf(req.user) === 'murabi' ? 'murabi' : 'area',
+        field: formMarkField,
+        now,
+      }).markModified('answers')
+      : null;
     if (!submitted) {
       const doc = existing || new MonthlyReport({
         level: scope.level, ...period, scopeKey: scope.scopeKey,
@@ -320,6 +332,7 @@ router.put('/mine', async (req, res) => {
       doc.submittedByKind = reportKindOf(req.user);
       doc.submittedAt = now;
       doc.history.push({ by: req.user._id, byKind: reportKindOf(req.user), at: now, action: 'submitted', changed: changedFieldIds({}, answers) });
+      if (markFromForm) markFromForm(doc);
       try {
         await doc.save();
       } catch (error) {
@@ -337,8 +350,9 @@ router.put('/mine', async (req, res) => {
         existing.lastEditedByKind = reportKindOf(req.user);
         existing.lastEditedAt = now;
         existing.history.push({ by: req.user._id, byKind: reportKindOf(req.user), at: now, action: 'edited', changed });
-        await existing.save();
       }
+      if (markFromForm) markFromForm(existing);
+      if (changed.length > 0 || markFromForm) await existing.save();
     }
 
     const saved = await withPeople(MonthlyReport.findOne({ scopeKey: scope.scopeKey, ...period })).lean();

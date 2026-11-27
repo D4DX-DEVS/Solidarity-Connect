@@ -61,8 +61,8 @@ import {
   Download,
   Search,
   Link2,
-  Grip,
   IdCard,
+  Grip,
 } from "lucide-react";
 
 interface MemberProfile {
@@ -1138,17 +1138,6 @@ const MemberDashboard = () => {
           <img src="/logo-icon.png" alt="Solidarity Connect logo" className="h-10 w-10 shrink-0 rounded-xl border-2 border-primary bg-white object-contain p-0.5 lg:hidden" />
           {activeView === "overview" ? (
             <>
-              {profile.profile.avatar ? (
-                <img
-                  src={profile.profile.avatar}
-                  alt={profile.profile.name}
-                  className="h-11 w-11 shrink-0 rounded-full object-cover ring-2 ring-border"
-                />
-              ) : (
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-primary/10 text-lg font-bold text-primary">
-                  {profile.profile.name.charAt(0)}
-                </div>
-              )}
               <div className="min-w-0 flex-1">
                 <p className="truncate text-base font-bold leading-tight">{profile.profile.name}</p>
                 <p className="truncate text-xs text-muted-foreground">
@@ -1182,7 +1171,8 @@ const MemberDashboard = () => {
 
       {renderContent()}
 
-      {/* ponytail: same shape as BottomNav — tabs plus a "More" menu, no header hamburger */}
+      {/* ponytail: same shape as BottomNav — tabs + "More" (profile, card, switch, logout).
+          Desktop sidebar holds those instead. */}
       <div className="pointer-events-none fixed inset-x-0 bottom-4 z-30 flex justify-center px-3 pb-safe lg:hidden">
         <nav className="pointer-events-auto w-full max-w-md rounded-2xl border border-border/70 bg-background/95 px-2 py-2 shadow-lg">
           <div className={`grid h-[4.6rem] items-center gap-1 ${menuItems.length + 1 >= 6 ? "grid-cols-6" : "grid-cols-5"}`}>
@@ -1207,11 +1197,14 @@ const MemberDashboard = () => {
             })}
             <button
               type="button"
-              onClick={() => setMoreOpen(true)}
+              // blur first: the drawer aria-hides the page, which must not hold focus
+              onClick={(e) => { e.currentTarget.blur(); setMoreOpen(true); }}
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
               className={`flex h-full flex-col items-center justify-center rounded-xl px-1 transition-colors ${
-                moreOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
+                moreOpen || activeView === "profile" || activeView === "card"
+                  ? "bg-primary/10 text-primary"
+                  : "text-muted-foreground hover:bg-muted/70 hover:text-foreground"
               }`}
             >
               <Grip className={`h-5 w-5 transition-transform duration-300 ${moreOpen ? "rotate-45 scale-110" : ""}`} />
@@ -1305,7 +1298,6 @@ const MemberDashboard = () => {
           : `${profile.profile.group.name} · ${profile.profile.district.name}`
       }
       items={[
-        { key: "notifications", label: "Notifications", icon: Bell, onSelect: () => setActiveView("notifications"), active: activeView === "notifications", badge: unreadNotificationCount },
         { key: "profile", label: "My Profile", icon: User, onSelect: () => setActiveView("profile"), active: activeView === "profile" },
         { key: "card", label: "Member Card", icon: IdCard, onSelect: () => setActiveView("card"), active: activeView === "card" },
       ]}

@@ -36,7 +36,8 @@ const LEFT = 54;
 const TEXT_RIGHT = PHOTO.x - 36;
 // Title cap height lines up with the top of the frame, the last field with its bottom.
 const TITLE = { size: 50, baseline: 140 } as const;
-const FIELD = { size: 26, firstBaseline: 205, gap: 46, labelGap: 20 } as const;
+// Five rows: 205 + 4 × 35 = 345, so the last baseline still meets the frame bottom (346).
+const FIELD = { size: 25, firstBaseline: 205, gap: 35, labelGap: 20 } as const;
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -195,6 +196,7 @@ export async function renderMemberCard(data: MemberCardData): Promise<HTMLCanvas
   drawFields(ctx, [
     ["Name:", data.name],
     ["Date of Birth:", data.dateOfBirth],
+    ["Mobile:", formatCardPhone(data.phone)],
     ["District:", data.district],
     ["Area:", data.area],
   ]);

@@ -64,7 +64,8 @@ const BottomNav = () => {
           })}
           <button
             type="button"
-            onClick={() => setMoreOpen(true)}
+            // blur first: the drawer aria-hides the page, which must not hold focus
+            onClick={(e) => { e.currentTarget.blur(); setMoreOpen(true); }}
             aria-haspopup="dialog"
             aria-expanded={moreOpen}
             className={`flex h-full flex-col items-center justify-center rounded-xl px-2 transition-all duration-300 ease-spring ${moreOpen ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}

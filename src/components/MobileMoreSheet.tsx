@@ -45,6 +45,11 @@ function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, sub
   const roleLabel = userRole ? getRoleLabel(userRole, user?.adminKind) : "";
   const name = user?.name || roleLabel;
 
+  // ponytail: no empty slots — 1 tile = a full-width row, 2/4 = halves, else thirds;
+  // flex-grow lets a short last row (e.g. 7 = 3+3+1) stretch across instead of leaving gaps.
+  const single = items.length === 1;
+  const tileBasis = items.length === 2 || items.length === 4 ? "basis-[calc(50%-0.25rem)]" : "basis-[calc((100%-1rem)/3)]";
+
   const pick = (item: MoreSheetItem) => {
     onOpenChange(false);
     item.onSelect();
@@ -71,7 +76,7 @@ function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, sub
 
           {/* Pages */}
           {items.length > 0 && (
-            <div className="mt-4 grid grid-cols-3 gap-2">
+            <div className="mt-4 flex flex-wrap gap-2">
               {items.map((item) => {
                 const active = Boolean(item.active);
                 return (
@@ -81,7 +86,10 @@ function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, sub
                     onClick={() => pick(item)}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex min-h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl border px-1.5 py-3 text-center transition-all active:scale-[0.97]",
+                      "flex grow rounded-2xl border transition-all active:scale-[0.97]",
+                      single
+                        ? "min-h-14 basis-full items-center gap-3 px-3.5 py-2.5 text-left"
+                        : cn(tileBasis, "min-h-[5.25rem] flex-col items-center justify-center gap-2 px-1.5 py-3 text-center"),
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30",
                       active
                         ? "border-primary/30 bg-primary/10 text-primary"
@@ -90,7 +98,7 @@ function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, sub
                   >
                     <span
                       className={cn(
-                        "relative flex h-9 w-9 items-center justify-center rounded-xl",
+                        "relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl",
                         active ? "bg-primary text-primary-foreground" : "bg-primary/10 text-primary",
                       )}
                     >
@@ -101,7 +109,8 @@ function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, sub
                         </span>
                       ) : null}
                     </span>
-                    <span className="line-clamp-2 text-[11.5px] font-semibold leading-tight">{item.label}</span>
+                    <span className={cn("line-clamp-2 font-semibold leading-tight", single ? "flex-1 text-sm" : "text-[11.5px]")}>{item.label}</span>
+                    {single && <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/60" />}
                   </button>
                 );
               })}
