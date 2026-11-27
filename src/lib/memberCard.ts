@@ -1,6 +1,10 @@
 /**
  * The member's membership card, drawn on a canvas so the preview on screen is the
- * exact file that is downloaded. Credit-card size (85.6 × 54 mm), 600 dpi.
+ * exact file that is downloaded. Credit-card size (85.6 × 54 mm).
+ *
+ * The artwork (flag, logo, photo frame, president's signature) is the official
+ * design, "Membership Card 1.pdf", saved as /member-card-bg.jpg (1011 × 638).
+ * The title, field labels, values and photo are drawn here.
  */
 
 export interface MemberCardData {
@@ -9,26 +13,32 @@ export interface MemberCardData {
   area: string;
   /** DD/MM/YYYY, or empty when not on record. */
   dateOfBirth: string;
+  /** Not printed on the current design; kept so callers need not change. */
   phone: string;
   photo: Blob | null;
 }
 
 export const CARD_MM = { width: 85.6, height: 54 } as const;
 
-// Layout units; the canvas is SCALE times larger for print sharpness.
+// Layout units match the artwork's pixels; the canvas is SCALE times larger.
 const W = 1012;
 const H = 638;
 const SCALE = 2;
-const PAD = 48;
 
-const RED = "#ef4444";
-const RED_DEEP = "#c62f24";
-const INK = "#111827";
-const TEXT = "#1f2937";
-const MUTED = "#9ca3af";
-const FONT = '"Segoe UI Variable Text", "Aptos", "Segoe UI", Roboto, "Noto Sans Malayalam", sans-serif';
+const INK = "#231f20";
+const FONT = 'Poppins, "Segoe UI", Roboto, "Noto Sans Malayalam", sans-serif';
 
-type Ctx = CanvasRenderingContext2D & { letterSpacing?: string };
+// The white inside of the photo frame in the artwork (its blue border stays visible).
+const PHOTO = { x: 725, y: 106, w: 212, h: 240, r: 34 } as const;
+
+// Text column: left margin of the logo, up to just short of the photo frame.
+const LEFT = 54;
+const TEXT_RIGHT = PHOTO.x - 36;
+// Title cap height lines up with the top of the frame, the last field with its bottom.
+const TITLE = { size: 50, baseline: 140 } as const;
+const FIELD = { size: 26, firstBaseline: 205, gap: 46, labelGap: 20 } as const;
+
+type Ctx = CanvasRenderingContext2D;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -58,10 +68,6 @@ function roundedRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: nu
   ctx.closePath();
 }
 
-function setSpacing(ctx: Ctx, px: number) {
-  if ("letterSpacing" in ctx) ctx.letterSpacing = `${px}px`;
-}
-
 /** Shrinks the font down to `min` to fit `maxWidth`, then cuts with an ellipsis. */
 function fitText(ctx: Ctx, text: string, maxWidth: number, weight: number, size: number, min: number): string {
   let px = size;
@@ -76,9 +82,10 @@ function fitText(ctx: Ctx, text: string, maxWidth: number, weight: number, size:
   return `${cut.trimEnd()}…`;
 }
 
-function drawPhoto(ctx: Ctx, photo: HTMLImageElement | null, name: string, x: number, y: number, w: number, h: number) {
+function drawPhoto(ctx: Ctx, photo: HTMLImageElement | null) {
+  const { x, y, w, h, r } = PHOTO;
   ctx.save();
-  roundedRect(ctx, x, y, w, h, 24);
+  roundedRect(ctx, x, y, w, h, r);
   ctx.clip();
   if (photo) {
     // object-fit: cover, biased up so faces are not cut at the top
@@ -87,35 +94,67 @@ function drawPhoto(ctx: Ctx, photo: HTMLImageElement | null, name: string, x: nu
     const sh = h / scale;
     const sx = (photo.naturalWidth - sw) / 2;
     const sy = Math.max(0, (photo.naturalHeight - sh) * 0.3);
+    // Transparent PNGs sit on white, not on the artwork behind the frame
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(x, y, w, h);
     ctx.drawImage(photo, sx, sy, sw, sh, x, y, w, h);
   } else {
-    ctx.fillStyle = "#fdecea";
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = RED;
-    ctx.font = `700 120px ${FONT}`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(name.trim().charAt(0).toUpperCase() || "?", x + w / 2, y + h / 2 + 6);
-    ctx.textAlign = "left";
-    ctx.textBaseline = "alphabetic";
+    drawAvatar(ctx);
   }
   ctx.restore();
-
-  roundedRect(ctx, x, y, w, h, 24);
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "#f6cfca";
-  ctx.stroke();
 }
 
-function drawField(ctx: Ctx, label: string, value: string, x: number, y: number, maxWidth: number) {
-  ctx.fillStyle = MUTED;
-  ctx.font = `600 17px ${FONT}`;
-  setSpacing(ctx, 2);
-  ctx.fillText(label.toUpperCase(), x, y);
-  setSpacing(ctx, 0);
-  ctx.fillStyle = value ? TEXT : MUTED;
-  const text = fitText(ctx, value || "—", maxWidth, 600, 29, 20);
-  ctx.fillText(text, x, y + 38);
+/**
+ * Placeholder for members without a photo: a flat, modern head-and-shoulders
+ * figure in the sky blues of the card artwork and its photo frame.
+ */
+function drawAvatar(ctx: Ctx) {
+  const { x, y, w, h } = PHOTO;
+  const cx = x + w / 2;
+
+  const bg = ctx.createLinearGradient(0, y, 0, y + h);
+  bg.addColorStop(0, "#f2fafd");
+  bg.addColorStop(1, "#cde9f5");
+  ctx.fillStyle = bg;
+  ctx.fillRect(x, y, w, h);
+
+  // Soft light behind the figure
+  const halo = ctx.createRadialGradient(cx, y + h * 0.42, 0, cx, y + h * 0.42, w * 0.5);
+  halo.addColorStop(0, "rgba(255, 255, 255, 0.9)");
+  halo.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = halo;
+  ctx.fillRect(x, y, w, h);
+
+  const figure = ctx.createLinearGradient(0, y + h * 0.2, 0, y + h);
+  figure.addColorStop(0, "#8fcde4");
+  figure.addColorStop(1, "#3f97bb");
+  ctx.fillStyle = figure;
+
+  // Shoulders: one smooth bust shape with a gentle neckline, running off the bottom
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.08, y + h);
+  ctx.bezierCurveTo(x + w * 0.08, y + h * 0.8, x + w * 0.24, y + h * 0.67, cx - w * 0.13, y + h * 0.65);
+  ctx.quadraticCurveTo(cx, y + h * 0.71, cx + w * 0.13, y + h * 0.65);
+  ctx.bezierCurveTo(x + w * 0.76, y + h * 0.67, x + w * 0.92, y + h * 0.8, x + w * 0.92, y + h);
+  ctx.closePath();
+  ctx.fill();
+
+  // Head, floating just clear of the shoulders
+  ctx.beginPath();
+  ctx.arc(cx, y + h * 0.4, w * 0.175, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawFields(ctx: Ctx, rows: ReadonlyArray<readonly [label: string, value: string]>) {
+  ctx.fillStyle = INK;
+  ctx.font = `400 ${FIELD.size}px ${FONT}`;
+  const valueX = LEFT + Math.max(...rows.map(([label]) => ctx.measureText(label).width)) + FIELD.labelGap;
+  rows.forEach(([label, value], i) => {
+    const y = FIELD.firstBaseline + i * FIELD.gap;
+    ctx.font = `400 ${FIELD.size}px ${FONT}`;
+    ctx.fillText(label, LEFT, y);
+    ctx.fillText(fitText(ctx, value.trim() || "—", TEXT_RIGHT - valueX, 600, FIELD.size, 16), valueX, y);
+  });
 }
 
 /** "+919747100550" → "+91 97471 00550"; anything else is shown as stored. */
@@ -128,85 +167,37 @@ export function formatCardPhone(phone: string): string {
 export async function renderMemberCard(data: MemberCardData): Promise<HTMLCanvasElement> {
   // Canvas text uses fallback fonts silently if the web font is not loaded yet
   await Promise.all([
-    document.fonts?.load(`700 46px "Noto Sans Malayalam"`).catch(() => undefined),
+    document.fonts?.load(`400 ${FIELD.size}px Poppins`).catch(() => undefined),
+    document.fonts?.load(`600 ${FIELD.size}px Poppins`).catch(() => undefined),
+    document.fonts?.load(`600 ${FIELD.size}px "Noto Sans Malayalam"`).catch(() => undefined),
     document.fonts?.ready,
   ]);
-  const [logo, photo] = await Promise.all([
-    loadImage("/logo.png"),
+  const [background, photo] = await Promise.all([
+    loadImage("/member-card-bg.jpg"),
     data.photo ? loadBlobImage(data.photo).catch(() => null) : Promise.resolve(null),
   ]);
 
   const canvas = document.createElement("canvas");
   canvas.width = W * SCALE;
   canvas.height = H * SCALE;
-  const ctx = canvas.getContext("2d") as Ctx | null;
+  const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Canvas is not supported");
   ctx.scale(SCALE, SCALE);
+  ctx.imageSmoothingQuality = "high";
 
-  // Card body
-  roundedRect(ctx, 0, 0, W, H, 32);
-  ctx.clip();
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, W, H);
+  ctx.drawImage(background, 0, 0, W, H);
+  drawPhoto(ctx, photo);
 
-  // The red dot of the logo, as a soft watermark
-  ctx.fillStyle = "rgba(239, 68, 68, 0.06)";
-  ctx.beginPath();
-  ctx.arc(W - 70, H - 60, 250, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Header: logo + title pill
-  const logoH = 92;
-  const logoW = (logo.naturalWidth / logo.naturalHeight) * logoH;
-  ctx.drawImage(logo, PAD, 38, logoW, logoH);
-
-  ctx.font = `700 19px ${FONT}`;
-  setSpacing(ctx, 3);
-  const pill = "MEMBERSHIP CARD";
-  const pillW = ctx.measureText(pill).width + 44;
-  const pillX = W - PAD - pillW;
-  roundedRect(ctx, pillX, 62, pillW, 44, 22);
-  ctx.fillStyle = RED;
-  ctx.fill();
-  ctx.fillStyle = "#ffffff";
-  ctx.textBaseline = "middle";
-  ctx.fillText(pill, pillX + 22, 85);
-  ctx.textBaseline = "alphabetic";
-  setSpacing(ctx, 0);
-
-  const band = ctx.createLinearGradient(0, 0, W, 0);
-  band.addColorStop(0, RED);
-  band.addColorStop(1, RED_DEEP);
-  ctx.fillStyle = band;
-  ctx.fillRect(0, 158, W, 8);
-
-  // Photo
-  drawPhoto(ctx, photo, data.name, PAD, 204, 232, 304);
-
-  // Details — long names shrink a long way before they are cut
-  const textX = PAD + 232 + 40;
-  const textW = W - PAD - textX;
   ctx.fillStyle = INK;
-  ctx.fillText(fitText(ctx, data.name, textW, 700, 46, 24), textX, 248);
+  ctx.font = `600 ${TITLE.size}px ${FONT}`;
+  ctx.fillText("MEMBER", LEFT, TITLE.baseline);
 
-  drawField(ctx, "District", data.district, textX, 310, textW);
-  drawField(ctx, "Area", data.area, textX, 386, textW);
-  const half = (textW - 24) / 2;
-  drawField(ctx, "Date of Birth", data.dateOfBirth, textX, 462, half);
-  drawField(ctx, "Mobile", formatCardPhone(data.phone), textX + half + 24, 462, half);
-
-  // Footer band
-  ctx.fillStyle = band;
-  ctx.fillRect(0, H - 72, W, 72);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = `700 19px ${FONT}`;
-  setSpacing(ctx, 3);
-  ctx.textBaseline = "middle";
-  ctx.fillText("SOLIDARITY YOUTH MOVEMENT KERALA", PAD, H - 36);
-  setSpacing(ctx, 0);
-  ctx.font = `500 19px ${FONT}`;
-  ctx.textAlign = "right";
-  ctx.fillText("solidarityym.org", W - PAD, H - 36);
+  drawFields(ctx, [
+    ["Name:", data.name],
+    ["Date of Birth:", data.dateOfBirth],
+    ["District:", data.district],
+    ["Area:", data.area],
+  ]);
 
   return canvas;
 }

@@ -11,7 +11,7 @@ interface MemberCardPanelProps {
 export function MemberCardPanel({ profile, photoUploading, onPhotoSelected }: MemberCardPanelProps) {
   return (
     <section className="space-y-4" aria-labelledby="member-card-heading">
-      <div className="mx-auto w-full max-w-xl">
+      <div className="mx-auto w-full max-w-md">
         {/* Desktop already shows the view name in the page header */}
         <h2 id="member-card-heading" className="text-base font-semibold lg:sr-only">Member Card</h2>
         <p className="text-sm text-muted-foreground">

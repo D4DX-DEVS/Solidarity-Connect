@@ -30,9 +30,9 @@ const MemberCardPage = () => {
         icon={<IdCard className="h-6 w-6" />}
       />
       {isPending ? (
-        <Skeleton className="mx-auto aspect-[1012/638] w-full max-w-xl rounded-[1.25rem]" />
+        <Skeleton className="mx-auto aspect-[1012/638] w-full max-w-md rounded-2xl" />
       ) : isError || !member ? (
-        <div className="mx-auto w-full max-w-xl">
+        <div className="mx-auto w-full max-w-md">
           <ErrorState message="Could not load this member." onRetry={() => void refetch()} />
         </div>
       ) : (

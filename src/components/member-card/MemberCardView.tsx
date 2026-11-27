@@ -88,7 +88,7 @@ export function MemberCardView({ profile, loadPhoto, photoUpload }: MemberCardVi
   const pickPhoto = () => fileRef.current?.click();
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-4">
+    <div className="mx-auto w-full max-w-md space-y-4">
       {photoUpload && (
         <input
           type="file"
@@ -104,14 +104,14 @@ export function MemberCardView({ profile, loadPhoto, photoUpload }: MemberCardVi
       )}
 
       {card.status === "loading" ? (
-        <Skeleton className="aspect-[1012/638] w-full rounded-[1.25rem]" />
+        <Skeleton className="mx-auto aspect-[1012/638] w-full max-w-md rounded-2xl" />
       ) : card.status === "error" ? (
         <ErrorState message="Could not make the card." onRetry={() => setAttempt((n) => n + 1)} />
       ) : (
         <img
           src={card.previewUrl}
           alt={`Membership card of ${name}`}
-          className="w-full rounded-[1.25rem] shadow-[0_12px_32px_-12px_rgba(15,23,42,0.35)]"
+          className="mx-auto w-full max-w-md rounded-2xl shadow-[0_12px_32px_-12px_rgba(15,23,42,0.35)]"
         />
       )}
 
@@ -168,6 +168,9 @@ export function MemberCardView({ profile, loadPhoto, photoUpload }: MemberCardVi
           </Button>
         )}
       </div>
+      <p className="text-center text-xs text-muted-foreground">
+        Standard ID card size, 85.6 × 54 mm. The PDF prints at exact size.
+      </p>
     </div>
   );
 }
