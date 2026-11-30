@@ -201,7 +201,7 @@ export function MyReportTab({ month, onMonthChange }: { month: string; onMonthCh
       <SectionCard
         title={data ? `${data.scopeLabel} · ${LEVEL_LABELS[data.level]} report` : "My report"}
         description={(data?.areas?.length ?? 0) > 1
-          ? "One report per area each month. The Area Admin fills it; you mark it."
+          ? "One report per area each month. You or the Area Admin can fill it, and you mark it."
           : data?.canMark && !data.canFill
             ? "One report per month. The Area Admin fills it; you mark it."
             : "One shared report per month. Any admin of your scope can fill or update it."}
@@ -293,9 +293,16 @@ function startingAnswers(data: MyReport): Answers {
   return data.form && data.canEdit ? withEntries(data.form.fields, saved, data.previousEntries) : saved;
 }
 
+/** Who saved it, so a Murabi sees at a glance that the Area Admin already did (and vice versa). */
+const SAVER_LABELS: Record<string, string> = {
+  state: "State Admin", district: "District Admin", area: "Area Admin", murabi: "Murabi Admin", coordinator: "Coordinator",
+};
+const withKind = (name: string, kind?: string | null) => (kind && SAVER_LABELS[kind] ? `${name} (${SAVER_LABELS[kind]})` : name);
+
 function StatusBadge({ data }: { data: MyReport }) {
   if (data.report?.submitted) {
-    return <Badge className="gap-1 bg-success text-success-foreground hover:bg-success"><CheckCircle2 className="size-3.5" />Submitted</Badge>;
+    const by = data.level === "area" ? SAVER_LABELS[data.report.submittedByKind || ""] : "";
+    return <Badge className="gap-1 bg-success text-success-foreground hover:bg-success"><CheckCircle2 className="size-3.5" />{by ? `Submitted by ${by}` : "Submitted"}</Badge>;
   }
   return <Badge variant="outline" className="gap-1"><Clock className="size-3.5" />Not submitted</Badge>;
 }
@@ -310,8 +317,8 @@ interface StatusLineProps {
 function StatusLine({ data, editing, onEdit }: StatusLineProps) {
   const r = data.report;
   const lines: string[] = [];
-  if (r?.submitted && r.submittedBy) lines.push(`Submitted by ${r.submittedBy.name} on ${formatDateTime(r.submittedAt)}`);
-  if (r?.lastEditedBy) lines.push(`Last edited by ${r.lastEditedBy.name} on ${formatDateTime(r.lastEditedAt)}`);
+  if (r?.submitted && r.submittedBy) lines.push(`Submitted by ${withKind(r.submittedBy.name, r.submittedByKind)} on ${formatDateTime(r.submittedAt)}`);
+  if (r?.lastEditedBy) lines.push(`Last edited by ${withKind(r.lastEditedBy.name, r.lastEditedByKind)} on ${formatDateTime(r.lastEditedAt)}`);
 
   return (
     <div className="space-y-1 rounded-lg bg-muted/40 px-3 py-2 text-xs sm:space-y-1.5 sm:py-2.5 sm:text-sm">

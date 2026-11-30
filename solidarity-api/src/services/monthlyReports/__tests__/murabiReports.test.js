@@ -32,11 +32,11 @@ describe('reportKindOf', () => {
 });
 
 describe('reportScopeFor — Murabi', () => {
-  test('lists every area and defaults to the first; never fills, may mark', async () => {
+  test('lists every area and defaults to the first; fills and marks like an Area Admin', async () => {
     const scope = await reportScopeFor(murabi, {}, deps);
     expect(scope.areas.map((a) => a.name)).toEqual(['Kondotty', 'Areekode', 'Manjeri']);
     expect(scope.scopeKey).toBe(`area:${A}`);
-    expect(scope.canFill).toBe(false);
+    expect(scope.canFill).toBe(true);
     expect(scope.canMark).toBe(true);
     expect(scope.view).toEqual({ district: D1, areas: [A, B, C] });
   });

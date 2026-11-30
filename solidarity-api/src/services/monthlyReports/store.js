@@ -80,7 +80,7 @@ const DEFAULT_DEPS = {
 /**
  * Where an admin sits for monthly reports.
  *   level/scopeKey/district/area — the report they own or view as "theirs"
- *   canFill — may create and edit that report (area admins proper, never a Murabi)
+ *   canFill — may create and edit that report (area admins proper and Murabis, for each of their areas)
  *   canMark — may make the one-click area mark (area admins proper and Murabis)
  *   areas   — area-level: [{ id, name }] they can switch between (a Murabi: their list)
  *   view    — what the consolidated view covers: 'all' | { district } | { district, area } | { district, areas }
@@ -113,7 +113,7 @@ export async function reportScopeFor(user, { area: wanted } = {}, deps = DEFAULT
     const current = match || areas[0];
     return {
       level: 'area', scopeKey: `area:${current.id}`, district, area: current.id,
-      canFill: false, canMark: true, label: current.name,
+      canFill: true, canMark: true, label: current.name,
       areas: areas.map(({ id, name }) => ({ id, name })),
       view: { district, areas: areas.map((a) => a.id) },
       ...(wanted && !match ? { areaDenied: true } : {}),
