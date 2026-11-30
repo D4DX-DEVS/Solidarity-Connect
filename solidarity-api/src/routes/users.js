@@ -1,6 +1,7 @@
 import express from 'express';
 import User from '../models/User.js';
 import Member from '../models/Member.js';
+import Group from '../models/Group.js';
 import otpService from '../services/otpService.js';
 import { attachLeaderUnits } from '../services/leaderUnits.js';
 import { authenticate, requireRole, matchesLeaderRoleType, canManageLeaderTarget, leaderEditScopeFor, leaderEditError } from '../middleware/auth.js';
@@ -23,6 +24,18 @@ const CREATE_FIELDS = ['name', 'phone', 'email', 'role', 'adminKind', 'district'
 // What a district admin may change on a Murabi Admin in their district.
 const DISTRICT_EDIT_FIELDS = ['name', 'email', 'murabiAreas'];
 const idOf = (v) => String(v?._id || v || '');
+const escapeRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Every group id of the area `groupId` belongs to (same name, same district). */
+async function sameAreaGroupIds(groupId) {
+  const id = String(groupId);
+  if (!/^[a-f\d]{24}$/i.test(id)) return [id];
+  const area = await Group.findById(id).select('name district').lean();
+  if (!area?.name) return [id];
+  const groups = await Group.find({ district: area.district, name: new RegExp(`^${escapeRe(area.name)}$`, 'i') })
+    .select('_id').lean();
+  return [...new Set([id, ...groups.map((g) => idOf(g._id))])];
+}
 
 // @route   GET /api/users
 // @desc    Get all users
@@ -59,7 +72,12 @@ router.get('/', authenticate, requireRole(['state_admin', 'district_admin']), pa
         : adminKind;
     }
     if (district) filter.district = district;
-    if (group) filter.group = group;
+    if (group) {
+      // An area can span several groups with one name; a Murabi holds extra areas only in
+      // murabiAreas (their `group` is the first one), so match both.
+      const areaIds = await sameAreaGroupIds(group);
+      filter.$and = [{ $or: [{ group: { $in: areaIds } }, { 'murabiAreas.group': { $in: areaIds } }] }];
+    }
     if (isActive !== undefined) filter.isActive = isActive === 'true';
     if (search && search.trim()) {
       const searchRegex = { $regex: search.trim(), $options: 'i' };
