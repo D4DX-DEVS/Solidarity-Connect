@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useDebouncedParam, useListParams } from "@/hooks/useListParams";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { Search, Users, Phone, Home } from "lucide-react";
 import { Card } from "@/components/ui/card";
@@ -62,23 +62,17 @@ const ROLE_LABELS: Record<string, string> = {
  * org-wide, with search and district / area / status filters — no edits.
  */
 const MemberDirectory = ({ embedded = false }: { embedded?: boolean }) => {
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [district, setDistrict] = useState("");
-  const [area, setArea] = useState("");
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
-
+  // Filters + page live in the URL so Back restores the same view. Embedded in
+  // the member dashboard, the keys are prefixed so they don't clash with its own.
+  const list = useListParams(embedded ? "dir" : "");
+  const { page, pageSize, setPage, setPageSize } = list;
+  const [search, setSearch] = useDebouncedParam(list, "q", 400);
   // The API ignores terms under 2 characters, so don't send (or count) them
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const term = search.trim();
-      setDebouncedSearch(term.length >= 2 ? term : "");
-      setPage(1);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const term = list.getParam("q").trim();
+  const debouncedSearch = term.length >= 2 ? term : "";
+  const status = list.getParam("status");
+  const district = list.getParam("district");
+  const area = list.getParam("area");
 
   const params: Record<string, string | number> = {
     page,
@@ -112,26 +106,13 @@ const MemberDirectory = ({ embedded = false }: { embedded?: boolean }) => {
   const totalPages: number = data?.pagination?.totalPages ?? 1;
   const isFiltered = Boolean(debouncedSearch || status || district || area);
 
-  const changeStatus = (value: string) => {
-    setStatus(value);
-    setPage(1);
-  };
-
-  const changeDistrict = (value: string) => {
-    setDistrict(value);
-    setArea("");
-    setPage(1);
-  };
-
-  const changeArea = (value: string) => {
-    setArea(value);
-    setPage(1);
-  };
+  const changeStatus = (value: string) => list.setParam("status", value);
+  const changeDistrict = (value: string) => list.setParams({ district: value, area: "" });
+  const changeArea = (value: string) => list.setParam("area", value);
 
   const clearFilters = () => {
     setSearch("");
-    changeStatus("");
-    changeDistrict("");
+    list.setParams({ q: "", status: "", district: "", area: "" });
   };
 
   const content = (
@@ -219,7 +200,7 @@ const MemberDirectory = ({ embedded = false }: { embedded?: boolean }) => {
           totalPages={totalPages}
           totalDocs={totalDocs}
           onPageChange={setPage}
-          onPageSizeChange={(size) => { setPageSize(size); setPage(1); }}
+          onPageSizeChange={setPageSize}
           itemLabel="members"
           disabled={isFetching}
         />

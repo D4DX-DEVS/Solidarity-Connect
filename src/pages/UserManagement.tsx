@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useDebouncedParam, useListParams } from "@/hooks/useListParams";
 import {
   Users,
   Plus,
@@ -189,15 +190,26 @@ const UserManagement = () => {
   const [userStats, setUserStats] = useState<UserStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
-  const [searchTerm, setSearchTerm] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [roleFilter, setRoleFilter] = useState<string>(isDistrictAdmin ? MURABI_ROLE : "all");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [districtFilter, setDistrictFilter] = useState<string>("all");
-  const [groupFilter, setGroupFilter] = useState<string>("all");
+  // Filters + page live in the URL so Back from a detail page restores the same view.
+  const list = useListParams();
+  const [searchTerm, setSearchTerm] = useDebouncedParam(list, "q", 500);
+  const debouncedSearch = list.getParam("q");
+  const defaultRole = isDistrictAdmin ? MURABI_ROLE : "all";
+  const roleFilter = list.getParam("role") || defaultRole;
+  const statusFilter = list.getParam("status") || "all";
+  const districtFilter = list.getParam("district") || "all";
+  const groupFilter = list.getParam("area") || "all";
+  const asParam = (v: string) => (v === "all" ? "" : v);
+  const setRoleFilter = (v: string) => list.setParams({ role: v === defaultRole ? "" : v, status: "" });
+  const setStatusFilter = (v: string) => list.setParam("status", asParam(v));
+  const setDistrictFilter = (v: string) => list.setParams({ district: asParam(v), area: "" });
+  const setGroupFilter = (v: string) => list.setParam("area", asParam(v));
+  const clearFilters = () => list.setParams({ q: "", role: "", status: "", district: "", area: "" });
   const [filterGroups, setFilterGroups] = useState<Group[]>([]);
   const [loadingFilterGroups, setLoadingFilterGroups] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
+  const currentPage = list.page;
+  const setCurrentPage = (next: number | ((p: number) => number)) =>
+    list.setPage(typeof next === "function" ? next(list.page) : next);
   const [totalPages, setTotalPages] = useState(1);
   const [totalDocs, setTotalDocs] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -252,16 +264,11 @@ const UserManagement = () => {
   };
   const LEADER_ROLE_TYPES = ["state", "district", "area", "unit", "murabi", "coordinator"];
 
-  // Debounce search
+  // Area options follow the district in the URL (also after Back / refresh).
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(searchTerm), 500);
-    return () => clearTimeout(timer);
-  }, [searchTerm]);
-
-  // Reset to page 1 when filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearch, roleFilter, statusFilter, districtFilter, groupFilter]);
+    fetchFilterGroupsForDistrict(districtFilter);
+     
+  }, [districtFilter]);
 
   // Fetch groups for the district filter selector
   const fetchFilterGroupsForDistrict = async (districtId: string) => {
@@ -649,7 +656,7 @@ const UserManagement = () => {
                   />
                 </div>
 
-                {!isDistrictAdmin && <Select value={roleFilter} onValueChange={(v) => { setRoleFilter(v); setStatusFilter("all"); }}>
+                {!isDistrictAdmin && <Select value={roleFilter} onValueChange={setRoleFilter}>
                   <SelectTrigger className="w-full lg:w-44 lg:flex-none">
                     <SelectValue placeholder="Filter by role" />
                   </SelectTrigger>
@@ -683,11 +690,7 @@ const UserManagement = () => {
 
                 {!isDistrictAdmin && <Select
                   value={districtFilter}
-                  onValueChange={(val) => {
-                    setDistrictFilter(val);
-                    setGroupFilter("all");
-                    fetchFilterGroupsForDistrict(val);
-                  }}
+                  onValueChange={setDistrictFilter}
                 >
                   <SelectTrigger className="w-full lg:w-52 lg:flex-none">
                     <SelectValue placeholder="All Districts" />
@@ -730,11 +733,7 @@ const UserManagement = () => {
                     className="w-full text-muted-foreground hover:text-foreground lg:w-auto"
                     onClick={() => {
                       setSearchTerm("");
-                      setRoleFilter(isDistrictAdmin ? MURABI_ROLE : "all");
-                      setStatusFilter("all");
-                      setDistrictFilter("all");
-                      setGroupFilter("all");
-                      setFilterGroups([]);
+                      clearFilters();
                     }}
                   >
                     Clear filters
@@ -766,7 +765,7 @@ const UserManagement = () => {
                     </Badge>
                   )}
                   {districtFilter !== "all" && (
-                    <Badge variant="secondary" className="gap-1 cursor-pointer" onClick={() => { setDistrictFilter("all"); setGroupFilter("all"); setFilterGroups([]); }}>
+                    <Badge variant="secondary" className="gap-1 cursor-pointer" onClick={() => setDistrictFilter("all")}>
                       {districts.find((d) => d._id === districtFilter)?.name ?? "District"} ×
                     </Badge>
                   )}

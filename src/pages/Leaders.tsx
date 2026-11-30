@@ -16,6 +16,7 @@ import { ListSkeleton } from "@/components/ui/loading-skeletons";
 import HeaderWithLogout from "@/components/HeaderWithLogout";
 import { useNavigate } from "react-router-dom";
 import { useToast } from "@/hooks/use-toast";
+import { useDebouncedParam, useListParams } from "@/hooks/useListParams";
 import { useAuth } from "@/contexts/AuthContext";
 import { leadersAPI, districtsAPI, groupsAPI, memberAuthAPI } from "@/utils/api";
 
@@ -81,11 +82,16 @@ const Leaders = ({ embedded = false }: { embedded?: boolean }) => {
   const { toast } = useToast();
   const { userRole } = useAuth();
 
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Filters + page live in the URL so Back restores the same view. Embedded in
+  // another page, the keys are prefixed so they don't clash with the host's.
+  const list = useListParams(embedded ? "leaders" : "");
+  const [search, setSearch] = useDebouncedParam(list, "q", 500);
+  const debouncedSearch = list.getParam("q");
   // Hierarchy-first: every role opens on State leaders, then narrows via the dropdown
-  const [activeTab, setActiveTab] = useState("state");
-  const [currentPage, setCurrentPage] = useState(1);
+  const activeTab = ROLE_TYPES.some((t) => t.value === list.getParam("level")) ? list.getParam("level") : "state";
+  const currentPage = list.page;
+  const setCurrentPage = (next: number | ((p: number) => number)) =>
+    list.setPage(typeof next === "function" ? next(list.page) : next);
   const [totalPages, setTotalPages] = useState(1);
   const [totalDocs, setTotalDocs] = useState(0);
   const [hasNextPage, setHasNextPage] = useState(false);
@@ -93,9 +99,6 @@ const Leaders = ({ embedded = false }: { embedded?: boolean }) => {
   const [districtOptions, setDistrictOptions] = useState<FilterOption[]>([]);
   const [areaOptions, setAreaOptions] = useState<FilterOption[]>([]);
   const [unitOptions, setUnitOptions] = useState<string[]>([]);
-  const [selectedDistrictId, setSelectedDistrictId] = useState("");
-  const [selectedAreaId, setSelectedAreaId] = useState("");
-  const [selectedUnit, setSelectedUnit] = useState("");
 
   // Org-wide directory for every role: opens on State leaders, and the
   // district → area → unit pickers narrow whichever level is selected.
@@ -105,36 +108,23 @@ const Leaders = ({ embedded = false }: { embedded?: boolean }) => {
   const requiresUnit = activeTab === "unit";
   const getLeaderPage = isMember ? leadersAPI.getMemberLeaders : leadersAPI.getLeaders;
 
-  // Debounce search
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search), 500);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  // Reset to page 1 when tab or search changes
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearch, activeTab]);
-
-  // Reset cascading filters when role type changes
-  useEffect(() => {
-    if (!requiresDistrict) setSelectedDistrictId("");
-    if (!requiresArea) setSelectedAreaId("");
-    if (!requiresUnit) setSelectedUnit("");
-  }, [activeTab, requiresDistrict, requiresArea, requiresUnit]);
-
-  useEffect(() => {
-    setSelectedAreaId("");
-    setSelectedUnit("");
-  }, [selectedDistrictId]);
-
-  useEffect(() => {
-    setSelectedUnit("");
-  }, [selectedAreaId]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [selectedDistrictId, selectedAreaId, selectedUnit]);
+  // Pickers below the chosen level don't apply; a parent change clears its children.
+  const selectedDistrictId = requiresDistrict ? list.getParam("district") : "";
+  const selectedAreaId = requiresArea ? list.getParam("area") : "";
+  const selectedUnit = requiresUnit ? list.getParam("unit") : "";
+  const setActiveTab = (level: string) => {
+    const keepDistrict = level === "district" || level === "area" || level === "unit";
+    const keepArea = level === "area" || level === "unit";
+    list.setParams({
+      level: level === "state" ? "" : level,
+      ...(keepDistrict ? {} : { district: "" }),
+      ...(keepArea ? {} : { area: "" }),
+      ...(level === "unit" ? {} : { unit: "" }),
+    });
+  };
+  const setSelectedDistrictId = (id: string) => list.setParams({ district: id, area: "", unit: "" });
+  const setSelectedAreaId = (id: string) => list.setParams({ area: id, unit: "" });
+  const setSelectedUnit = (unit: string) => list.setParam("unit", unit);
 
   const loadDistrictOptions = useCallback(async () => {
     if (!requiresDistrict) {

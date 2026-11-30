@@ -33,6 +33,7 @@ import { getHomeRouteByRole } from "@/lib/roleRoutes";
 import { confirmAction } from "@/lib/confirm";
 import { undoableDelete, usePendingDeletes } from "@/lib/undoDelete";
 import { useLatest } from "@/hooks/useLatest";
+import { useDebouncedParam, useListParams } from "@/hooks/useListParams";
 
 interface OrgFile {
   _id: string;
@@ -102,9 +103,12 @@ const OrgFiles = () => {
   const [files, setFiles] = useState<OrgFile[]>([]);
   const pendingDeletes = usePendingDeletes();
   const [loading, setLoading] = useState(true);
-  const [activeCategory, setActiveCategory] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  // Category, search and page live in the URL so Back restores the same view.
+  const list = useListParams();
+  const activeCategory = list.getParam("category") || "all";
+  const setActiveCategory = (cat: string) => list.setParam("category", cat === "all" ? "" : cat);
+  const [searchQuery, setSearchQuery] = useDebouncedParam(list, "q", 400);
+  const debouncedSearch = list.getParam("q");
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [previewFile, setPreviewFile] = useState<OrgFile | null>(null);
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -114,7 +118,9 @@ const OrgFiles = () => {
 
   // Pagination + server-side summary counts
   const PAGE_SIZE = 20;
-  const [page, setPage] = useState(1);
+  const page = list.page;
+  const setPage = (next: number | ((p: number) => number)) =>
+    list.setPage(typeof next === "function" ? next(list.page) : next);
   const [totalPages, setTotalPages] = useState(1);
   const [summary, setSummary] = useState({ total: 0, membershipForms: 0, hidden: 0 });
 
@@ -137,11 +143,6 @@ const OrgFiles = () => {
     isActive: true,
     link: ""
   });
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchQuery), 400);
-    return () => clearTimeout(t);
-  }, [searchQuery]);
 
   // Fetch files with memoization to avoid infinite loops
   const fetchFiles = useCallback(async () => {
@@ -171,11 +172,6 @@ const OrgFiles = () => {
       setLoading(false);
     }
   }, [activeCategory, debouncedSearch, page, user?.role]);
-
-  // Reset to first page whenever the filter/search changes
-  useEffect(() => {
-    setPage(1);
-  }, [activeCategory, debouncedSearch]);
 
   // Fetch files when page or filters change
   useEffect(() => {
