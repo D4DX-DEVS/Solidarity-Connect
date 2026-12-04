@@ -14,6 +14,8 @@ export interface User {
   name: string;
   phone: string;
   email?: string;
+  // Member accounts only: the profile photo, when one is set.
+  avatar?: string | null;
   role: UserRole;
   // Which flavour of area-level admin. Only meaningful when role is "group_admin";
   // Murabi and Coordinator admins share that role and differ only here.
@@ -43,6 +45,7 @@ export interface CachedUser {
   id: string;
   name: string;
   phone: string;
+  avatar?: string | null;
   role: UserRole;
   adminKind?: AdminKind | null;
   district?: { _id: string; name: string; code: string };
@@ -77,6 +80,8 @@ export interface AuthContextType {
   availableAccounts: LoginAccount[];
   login: (token: string, userData: User, userType?: string) => void;
   logout: () => void;
+  /** Keeps the signed-in member's photo current after they add, change or remove it. */
+  setUserAvatar: (avatar: string | null) => void;
   checkAuth: () => Promise<boolean>;
   switchRole: (targetRole: UserRole) => Promise<void>;
   switchAccount: (account: LoginAccount) => Promise<void>;

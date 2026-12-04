@@ -221,7 +221,7 @@ const MemberDashboard = () => {
     skills: ""
   });
 
-  const { token, logout } = useAuth();
+  const { token, logout, setUserAvatar } = useAuth();
   const { toast } = useToast();
   const navigate = useNavigate();
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
@@ -269,6 +269,14 @@ const MemberDashboard = () => {
       fetchData();
     }
   }, [token, toast]);
+
+  // The profile here is the freshest copy of the photo (load, upload, remove, undo) —
+  // pass it on so the More sheet on every page shows the same one.
+  const profileLoaded = !!profile;
+  const profileAvatar = profile?.profile.avatar ?? null;
+  useEffect(() => {
+    if (profileLoaded) setUserAvatar(profileAvatar);
+  }, [profileLoaded, profileAvatar, setUserAvatar]);
 
   // Fetch payment history first time the Baithul Maal tab opens
   useEffect(() => {

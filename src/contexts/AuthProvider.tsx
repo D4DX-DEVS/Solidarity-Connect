@@ -100,6 +100,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
             name: result.data.profile.name,
             phone: result.data.profile.phone,
             email: result.data.profile.email,
+            avatar: result.data.profile.avatar ?? null,
             role: 'member' as UserRole,
             district: result.data.profile.district,
             group: result.data.profile.group,
@@ -121,6 +122,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
           id: userData.id,
           name: userData.name,
           phone: userData.phone,
+          avatar: userData.avatar,
           role: userData.role,
           adminKind: userData.adminKind ?? null,
           district: userData.district,
@@ -208,6 +210,16 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     clearSession();
   };
 
+  const setUserAvatar = useCallback((avatar: string | null) => {
+    setUser((prev) => (prev && (prev.avatar ?? null) !== avatar ? { ...prev, avatar } : prev));
+    try {
+      const cached = JSON.parse(localStorage.getItem('userData') || 'null') as CachedUser | null;
+      if (cached) localStorage.setItem('userData', JSON.stringify({ ...cached, avatar }));
+    } catch {
+      // corrupted cache — the next checkAuth rewrites it
+    }
+  }, []);
+
   // Switch active role in-session (no new OTP). Server revalidates identity
   // from DB and issues a fresh token for the target role.
   const switchRole = async (targetRole: UserRole) => {
@@ -273,6 +285,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       availableAccounts,
       login,
       logout,
+      setUserAvatar,
       checkAuth,
       switchRole,
       switchAccount

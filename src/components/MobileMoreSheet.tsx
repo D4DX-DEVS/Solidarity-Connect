@@ -61,9 +61,13 @@ function MobileMoreSheet({ open, onOpenChange, onLogout, items: customItems, sub
         <div className="overflow-y-auto px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-4">
           {/* Profile */}
           <div className="flex items-center gap-3 rounded-2xl bg-gradient-to-br from-primary/10 via-primary/5 to-transparent p-3.5">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground shadow-sm shadow-primary/30">
-              {(name || "U").trim().charAt(0).toUpperCase()}
-            </span>
+            {user?.avatar ? (
+              <img src={user.avatar} alt="" className="h-12 w-12 shrink-0 rounded-full object-cover shadow-sm shadow-primary/30" />
+            ) : (
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary text-lg font-bold text-primary-foreground shadow-sm shadow-primary/30">
+                {(name || "U").trim().charAt(0).toUpperCase()}
+              </span>
+            )}
             <div className="min-w-0 flex-1">
               <DrawerTitle className="truncate text-base font-bold leading-tight">{name}</DrawerTitle>
               <DrawerDescription className="mt-1 flex min-w-0 items-center gap-1.5 text-xs">
