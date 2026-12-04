@@ -2,8 +2,8 @@
  * The member's membership card, drawn on a canvas so the preview on screen is the
  * exact file that is downloaded. Credit-card size (85.6 × 54 mm).
  *
- * The artwork (flag, logo, photo frame, president's signature) is the official
- * design, "Membership Card 1.pdf", saved as /member-card-bg.jpg (1011 × 638).
+ * The artwork (flag, logo, photo frame, president's signature, address line) is the
+ * official design, saved as /member-card-bg.jpg (1011 × 638).
  * The title, field labels, values and photo are drawn here.
  */
 
@@ -29,15 +29,15 @@ const INK = "#231f20";
 const FONT = 'Poppins, "Segoe UI", Roboto, "Noto Sans Malayalam", sans-serif';
 
 // The white inside of the photo frame in the artwork (its blue border stays visible).
-const PHOTO = { x: 725, y: 106, w: 212, h: 240, r: 34 } as const;
+const PHOTO = { x: 725, y: 86, w: 212, h: 240, r: 34 } as const;
 
 // Text column: left margin of the logo, up to just short of the photo frame.
 const LEFT = 54;
 const TEXT_RIGHT = PHOTO.x - 36;
 // Title cap height lines up with the top of the frame, the last field with its bottom.
-const TITLE = { size: 50, baseline: 140 } as const;
-// Five rows: 205 + 4 × 35 = 345, so the last baseline still meets the frame bottom (346).
-const FIELD = { size: 25, firstBaseline: 205, gap: 35, labelGap: 20 } as const;
+const TITLE = { size: 50, baseline: 120 } as const;
+// Five rows: 185 + 4 × 35 = 325, so the last baseline still meets the frame bottom (326).
+const FIELD = { size: 25, firstBaseline: 185, gap: 35, labelGap: 20 } as const;
 
 type Ctx = CanvasRenderingContext2D;
 
